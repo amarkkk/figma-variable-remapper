@@ -1,12 +1,14 @@
 {
   "compilerOptions": {
-    "target": "ES6",
+    "target": "ES2017",
     "lib": ["ES2017"],
     "module": "CommonJS",
     "strict": true,
     "skipLibCheck": true,
-    "types": ["@figma/plugin-typings"],
-    "outDir": "."
+    "typeRoots": [
+      "./node_modules/@figma",
+      "./node_modules/@types"
+    ]
   },
-  "files": ["code.ts"]
+  "include": ["code.ts"]
 }
