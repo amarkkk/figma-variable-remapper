@@ -18,8 +18,12 @@
 - **Node Selection** - Click to select and zoom to nodes using a specific variable
 - **Undo/Redo with History** - All changes are tracked in a history panel; undo reverts all changes from a single apply
 - **Nested Instance Handling** - Flags nested instances that should be edited at their source component
-- **Dark/Light Theme** - Toggle with the sun/moon button
+- **Element Navigator** - Step through the individual layers that use a variable, one by one
+- **Scan Lock** - Lock the current scan so changing the canvas selection doesn't replace your working set
+- **Find Match Stepping** - Step through find/replace matches with previous/next controls
+- **Dark/Light Theme** - Toggle with the sun/moon button; preference is saved between sessions
 - **Resizable Window** - Drag the corner to resize
+- **Unified Suite UI** - Shares the visual baseline (design tokens, light/dark themes, dialogs, tooltips) used across the Figma Variable Tools suite
 
 ## Installation
 

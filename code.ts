@@ -34,13 +34,26 @@ interface ScanResult {
   nestedInstances: NestedInstanceInfo[];
   totalNodes: number;
   localCollections: Array<{id: string, name: string}>;
+  selectionInfo: SelectionInfo;
 }
 
 interface NestedInstanceInfo {
   nodeId: string;
   nodeName: string;
   mainComponentName: string;
+  mainComponentId?: string;
   boundVariableCount: number;
+  editableOverrideCount: number;
+  sourceOwnedCount: number;
+  bindings: BoundVariableInfo[];
+  orphanedBindings: OrphanedBindingInfo[];
+}
+
+interface SelectionInfo {
+  name: string;
+  type: string;
+  count: number;
+  breadcrumb: string;
 }
 
 interface RemapPreview {
@@ -78,14 +91,75 @@ interface HistoryEntry {
 }
 
 // ============================================================================
+// Configuration
+// ============================================================================
+
+const DEFAULT_WIDTH = 1280;
+const DEFAULT_HEIGHT = 720;
+const MIN_WIDTH = 900;
+const MIN_HEIGHT = 600;
+const STORAGE_KEY_SIZE = 'remapper-window-size';
+const STORAGE_KEY_THEME = 'remapper-theme';
+
+// Track current UI size for debounced persistence.
+var currentUISize = { w: DEFAULT_WIDTH, h: DEFAULT_HEIGHT };
+var windowSizePersistTimer: any = null;
+
+function clampWindowSize(size: any) {
+  var width = typeof size?.w === 'number' ? size.w : currentUISize.w;
+  var height = typeof size?.h === 'number' ? size.h : currentUISize.h;
+
+  return {
+    w: Math.max(MIN_WIDTH, Math.round(width)),
+    h: Math.max(MIN_HEIGHT, Math.round(height))
+  };
+}
+
+function persistWindowSize() {
+  figma.clientStorage.setAsync(STORAGE_KEY_SIZE, currentUISize).catch(function() {});
+}
+
+function scheduleWindowSizePersist() {
+  if (windowSizePersistTimer !== null) {
+    clearTimeout(windowSizePersistTimer);
+  }
+
+  windowSizePersistTimer = setTimeout(function() {
+    windowSizePersistTimer = null;
+    persistWindowSize();
+  }, 250);
+}
+
+function persistWindowSizeNow() {
+  if (windowSizePersistTimer !== null) {
+    clearTimeout(windowSizePersistTimer);
+    windowSizePersistTimer = null;
+  }
+
+  persistWindowSize();
+}
+
+// ============================================================================
 // Plugin Initialization
 // ============================================================================
 
-figma.showUI(__html__, {
-  width: 720,
-  height: 600,
-  themeColors: true
-});
+async function initPlugin() {
+  const storedSize = await figma.clientStorage.getAsync(STORAGE_KEY_SIZE);
+  currentUISize = clampWindowSize(storedSize || { w: DEFAULT_WIDTH, h: DEFAULT_HEIGHT });
+
+  figma.showUI(__html__, {
+    width: currentUISize.w,
+    height: currentUISize.h,
+    themeColors: false
+  });
+
+  const storedTheme = await figma.clientStorage.getAsync(STORAGE_KEY_THEME);
+  if (storedTheme) {
+    figma.ui.postMessage({ type: 'theme-loaded', theme: storedTheme });
+  }
+}
+
+initPlugin();
 
 // Variable cache for lookups
 var variableCache: Map<string, Variable> = new Map();
@@ -148,7 +222,17 @@ figma.ui.onmessage = async function(msg: any) {
         break;
 
       case 'resize':
-        figma.ui.resize(msg.size.w, msg.size.h);
+        currentUISize = clampWindowSize(msg.size);
+        figma.ui.resize(currentUISize.w, currentUISize.h);
+        scheduleWindowSizePersist();
+        break;
+
+      case 'persist-size':
+        persistWindowSizeNow();
+        break;
+
+      case 'set-theme':
+        await figma.clientStorage.setAsync(STORAGE_KEY_THEME, msg.theme);
         break;
 
       case 'close':
@@ -220,7 +304,8 @@ async function handleScanSelection(): Promise<void> {
         orphanedBindings: [],
         nestedInstances: [], 
         totalNodes: 0,
-        localCollections: []
+        localCollections: [],
+        selectionInfo: getSelectionInfo(selection)
       }
     });
     return;
@@ -280,9 +365,53 @@ async function handleScanSelection(): Promise<void> {
       orphanedBindings: orphanedBindings,
       nestedInstances: nestedInstances,
       totalNodes: totalNodes,
-      localCollections: localCollections
+      localCollections: localCollections,
+      selectionInfo: getSelectionInfo(selection)
     }
   });
+}
+
+function getSelectionInfo(selection: readonly SceneNode[]): SelectionInfo {
+  if (selection.length === 0) {
+    return {
+      name: 'No Figma selection',
+      type: 'NONE',
+      count: 0,
+      breadcrumb: 'Select a layer, component, variant, or instance in Figma.'
+    };
+  }
+
+  if (selection.length > 1) {
+    return {
+      name: selection.length + ' selected layers',
+      type: 'MIXED',
+      count: selection.length,
+      breadcrumb: figma.currentPage.name
+    };
+  }
+
+  var node = selection[0];
+  return {
+    name: node.name || node.type,
+    type: node.type,
+    count: 1,
+    breadcrumb: getNodeBreadcrumb(node)
+  };
+}
+
+function getNodeBreadcrumb(node: SceneNode): string {
+  var names: string[] = [];
+  var parent: BaseNode | null = node.parent;
+  while (parent && parent.type !== 'PAGE' && names.length < 4) {
+    if ('name' in parent && parent.name) {
+      names.unshift(parent.name);
+    }
+    parent = parent.parent;
+  }
+  if (names.length === 0) {
+    return figma.currentPage.name;
+  }
+  return names.join(' / ');
 }
 
 async function scanNode(
@@ -301,20 +430,27 @@ async function scanNode(
 
       var instanceBindings: Map<string, BoundVariableInfo> = new Map();
       var instanceOrphaned: Map<string, OrphanedBindingInfo> = new Map();
-      await collectBoundVariables(node, instanceBindings, instanceOrphaned);
+      await collectBoundVariablesDeep(node, instanceBindings, instanceOrphaned);
 
       var totalBindings = instanceBindings.size + instanceOrphaned.size;
       if (totalBindings > 0) {
         var mainComponent = await node.getMainComponentAsync();
         var mainName = 'Unknown Component';
+        var mainId: string | undefined = undefined;
         if (mainComponent && mainComponent.name) {
           mainName = mainComponent.name;
+          mainId = mainComponent.id;
         }
         nestedInstances.push({
           nodeId: node.id,
           nodeName: node.name,
           mainComponentName: mainName,
-          boundVariableCount: totalBindings
+          mainComponentId: mainId,
+          boundVariableCount: totalBindings,
+          editableOverrideCount: 0,
+          sourceOwnedCount: totalBindings,
+          bindings: sortBoundBindings(instanceBindings),
+          orphanedBindings: sortOrphanedBindings(instanceOrphaned)
         });
       }
     }
@@ -340,6 +476,49 @@ async function scanNode(
   }
 
   return nodeCount;
+}
+
+async function collectBoundVariablesDeep(
+  node: SceneNode,
+  bindingMap: Map<string, BoundVariableInfo>,
+  orphanedMap: Map<string, OrphanedBindingInfo>
+): Promise<void> {
+  await collectBoundVariables(node, bindingMap, orphanedMap, node.id, node.name);
+
+  if ('children' in node) {
+    var children = (node as ChildrenMixin).children;
+    for (var i = 0; i < children.length; i++) {
+      await collectBoundVariablesDeep(children[i] as SceneNode, bindingMap, orphanedMap);
+    }
+  }
+}
+
+function sortBoundBindings(bindingMap: Map<string, BoundVariableInfo>): BoundVariableInfo[] {
+  var bindings: BoundVariableInfo[] = [];
+  bindingMap.forEach(function(value) {
+    bindings.push(value);
+  });
+  bindings.sort(function(a, b) {
+    if (a.propertyType !== b.propertyType) {
+      return a.propertyType.localeCompare(b.propertyType);
+    }
+    return a.variableName.localeCompare(b.variableName);
+  });
+  return bindings;
+}
+
+function sortOrphanedBindings(orphanedMap: Map<string, OrphanedBindingInfo>): OrphanedBindingInfo[] {
+  var orphanedBindings: OrphanedBindingInfo[] = [];
+  orphanedMap.forEach(function(value) {
+    orphanedBindings.push(value);
+  });
+  orphanedBindings.sort(function(a, b) {
+    if (a.propertyType !== b.propertyType) {
+      return a.propertyType.localeCompare(b.propertyType);
+    }
+    return a.variableId.localeCompare(b.variableId);
+  });
+  return orphanedBindings;
 }
 
 async function collectBoundVariables(
@@ -740,12 +919,12 @@ async function handleApplyOrphanRemap(
   var historyEntry: HistoryEntry = {
     id: 'h_' + Date.now(),
     timestamp: Date.now(),
-    description: 'Fixed orphaned ' + orphanedBinding.propertyType + ' binding',
+    description: 'Fixed missing ' + orphanedBinding.propertyType + ' binding',
     remaps: [{
       propertyKey: orphanedBinding.propertyKey,
       propertyType: orphanedBinding.propertyType,
       oldVariableId: orphanedBinding.variableId,
-      oldVariableName: '(orphaned)',
+      oldVariableName: '(missing)',
       newVariableId: newVariableId,
       newVariableName: newVariableName,
       nodeIds: orphanedBinding.nodeIds.slice(),
@@ -787,7 +966,7 @@ async function handleApplyOrphanRemap(
     }
   });
 
-  figma.notify('Fixed ' + appliedCount + ' orphaned binding' + (appliedCount !== 1 ? 's' : ''), { timeout: 2000 });
+  figma.notify('Fixed ' + appliedCount + ' missing binding' + (appliedCount !== 1 ? 's' : ''), { timeout: 2000 });
 }
 
 async function handleUndo(): Promise<void> {

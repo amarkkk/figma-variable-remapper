@@ -1,626 +1,1507 @@
 <!DOCTYPE html>
-<html>
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
-  <title>Variable Remapper</title>
+  <link href="https://cdn.jsdelivr.net/npm/geist@1.3.0/dist/fonts/geist-sans/style.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/geist@1.3.0/dist/fonts/geist-mono/style.css" rel="stylesheet">
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    :root {
-      --bg-primary: #ffffff; --bg-secondary: #f5f5f5; --bg-tertiary: #e5e5e5;
-      --bg-hover: #f0f0f0; --bg-active: #e5e5e5;
-      --text-primary: #000000; --text-secondary: #333333; --text-tertiary: #666666; --text-disabled: #999999;
-      --border-strong: #d4d4d4; --border-medium: #e5e5e5; --border-subtle: #f0f0f0;
-      --accent-primary: #18a0fb; --accent-hover: #0d8ce8; --accent-active: #0b7cd6;
-      --success-bg: #d4edda; --success-text: #155724; --success-border: #c3e6cb;
-      --warning-bg: #fff3cd; --warning-text: #856404; --warning-border: #ffc107;
-      --error-bg: #f8d7da; --error-text: #dc3545; --error-border: #f5c6cb;
-      --orphan-bg: #e8d4f8; --orphan-text: #6b21a8; --orphan-border: #c084fc;
-    }
-    [data-theme="dark"] {
-      --bg-primary: #1e1e1e; --bg-secondary: #2c2c2c; --bg-tertiary: #3c3c3c;
-      --bg-hover: #383838; --bg-active: #444444;
-      --text-primary: #ffffff; --text-secondary: #e5e5e5; --text-tertiary: #b3b3b3; --text-disabled: #7a7a7a;
-      --border-strong: #5a5a5a; --border-medium: #3c3c3c; --border-subtle: #2c2c2c;
-      --accent-primary: #18a0fb; --accent-hover: #3db0ff; --accent-active: #0d8ce8;
-      --success-bg: #1a3d28; --success-text: #4ade80; --success-border: #2d5a3d;
-      --warning-bg: #3d3520; --warning-text: #fbbf24; --warning-border: #5a4d2d;
-      --error-bg: #3d1a1a; --error-text: #f87171; --error-border: #5a2d2d;
-      --orphan-bg: #3d2a4d; --orphan-text: #d8b4fe; --orphan-border: #7c3aed;
-    }
-    body { font-family: 'Inter', -apple-system, sans-serif; font-size: 12px; color: var(--text-secondary); background: var(--bg-primary); overflow: hidden; }
-    .container { display: flex; flex-direction: column; height: 100vh; padding: 12px; }
-    
-    /* Find/Replace Section */
-    .find-replace-section { background: var(--bg-secondary); border: 1px solid var(--border-medium); border-radius: 6px; padding: 12px; margin-bottom: 12px; }
-    .find-replace-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
-    .find-replace-row:last-child { margin-bottom: 0; }
-    .input-group { display: flex; align-items: center; gap: 6px; flex: 1; }
-    .input-group label { font-size: 11px; font-weight: 600; color: var(--text-tertiary); min-width: 50px; }
-    .input-group input[type="text"] { flex: 1; padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: 4px; font-size: 12px; background: var(--bg-primary); color: var(--text-secondary); }
-    .input-group input[type="text"]:focus { outline: none; border-color: var(--accent-primary); }
-    .options-row { display: flex; gap: 16px; align-items: center; }
-    .checkbox-label { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 11px; color: var(--text-tertiary); }
-    .checkbox-label input[type="checkbox"] { cursor: pointer; }
+/* ================================================================
+   1. CSS RESET & BASE
+   ================================================================ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 12px; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+body {
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+img, svg { display: block; }
+button { font-family: inherit; cursor: pointer; }
+input, select, textarea { font-family: inherit; }
 
-    /* Target Collection Dropdown */
-    .target-collection-group { display: flex; align-items: center; gap: 6px; margin-left: auto; }
-    .collection-label { font-size: 11px; color: var(--text-tertiary); font-weight: 500; }
-    .collection-select {
-      padding: 4px 8px;
-      border: 1px solid var(--border-strong);
-      border-radius: 4px;
-      font-size: 11px;
-      background: var(--bg-primary);
-      color: var(--text-secondary);
-      cursor: pointer;
-      max-width: 180px;
-    }
-    .collection-select:focus { outline: none; border-color: var(--accent-primary); }
-    .collection-select:hover { border-color: var(--accent-primary); }
-    
-    /* Preview Status Row */
-    .preview-status-row {
-      display: flex;
-      gap: 12px;
-      align-items: center;
-      margin-top: 10px;
-      padding-top: 10px;
-      border-top: 1px solid var(--border-medium);
-      font-size: 11px;
-    }
-    .preview-status-row.hidden { display: none; }
-    .preview-status-success { color: var(--success-text); font-weight: 500; }
-    .preview-status-error { color: var(--error-text); font-weight: 500; }
-    .preview-status-info { color: var(--text-tertiary); }
+/* ================================================================
+   2. CSS CUSTOM PROPERTIES
+   ================================================================ */
 
-    /* Status Stepper */
-    .status-stepper {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-    }
-    .status-stepper-label {
-      cursor: pointer;
-    }
-    .status-stepper-label:hover {
-      text-decoration: underline;
-    }
-    .status-stepper-nav {
-      display: inline-flex;
-      align-items: center;
-      gap: 2px;
-      margin-left: 4px;
-    }
-    .status-nav-btn {
-      width: 16px;
-      height: 16px;
-      padding: 0;
-      border: 1px solid var(--border-strong);
-      border-radius: 3px;
-      background: var(--bg-secondary);
-      color: var(--text-secondary);
-      font-size: 8px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: all 0.15s ease;
-    }
-    .status-nav-btn:hover:not(:disabled) {
-      background: var(--accent-primary);
-      color: white;
-      border-color: var(--accent-primary);
-    }
-    .status-nav-btn:disabled {
-      opacity: 0.3;
-      cursor: not-allowed;
-    }
-    .status-nav-btn.success:hover:not(:disabled) {
-      background: var(--success-text);
-      border-color: var(--success-text);
-    }
-    .status-nav-btn.error:hover:not(:disabled) {
-      background: var(--error-text);
-      border-color: var(--error-text);
-    }
-    .status-nav-position {
-      font-size: 9px;
-      color: var(--text-tertiary);
-      padding: 0 2px;
-      min-width: 24px;
-      text-align: center;
-    }
-    
-    /* Buttons */
-    .btn { padding: 6px 12px; border: 1px solid var(--border-strong); border-radius: 4px; font-size: 12px; font-weight: 500; cursor: pointer; background: var(--bg-secondary); color: var(--text-secondary); transition: all 0.15s ease; }
-    .btn:hover { background: var(--bg-hover); }
-    .btn-primary { background: var(--accent-primary); color: white; border-color: var(--accent-primary); }
-    .btn-primary:hover { background: var(--accent-hover); }
-    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-    .btn-apply-find-replace { padding: 6px 16px; }
-    
-    /* Main Content */
-    .main-content { flex: 1; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border-medium); border-radius: 6px; background: var(--bg-primary); }
-    .columns-header { display: grid; grid-template-columns: 1fr 1fr; background: var(--bg-secondary); border-bottom: 1px solid var(--border-medium); font-size: 11px; font-weight: 600; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.5px; }
-    .columns-header > div { padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; }
-    .columns-header > div:first-child { border-right: 1px solid var(--border-medium); }
-    .accordion-controls { display: flex; gap: 4px; }
-    .accordion-ctrl-btn {
-      padding: 2px 6px;
-      font-size: 9px;
-      background: transparent;
-      border: 1px solid var(--border-strong);
-      border-radius: 3px;
-      cursor: pointer;
-      color: var(--text-tertiary);
-      text-transform: none;
-      letter-spacing: 0;
-      font-weight: 500;
-    }
-    .accordion-ctrl-btn:hover {
-      background: var(--bg-hover);
-      color: var(--text-secondary);
-    }
-    
-    /* Property Groups */
-    .property-groups { flex: 1; overflow-y: auto; overflow-x: hidden; }
-    .property-group { border-bottom: 1px solid var(--border-medium); }
-    .property-group:last-child { border-bottom: none; }
-    .property-group-header { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; background: var(--bg-secondary); cursor: pointer; user-select: none; }
-    .property-group-header:hover { background: var(--bg-hover); }
-    .property-group-header-left { display: flex; align-items: center; gap: 8px; }
-    .property-group-toggle { font-size: 10px; color: var(--text-tertiary); width: 16px; }
-    .property-group-title { font-weight: 600; font-size: 12px; color: var(--text-primary); }
-    .property-group-count { font-size: 11px; color: var(--text-tertiary); font-weight: 400; }
-    .select-all-btn { font-size: 10px; padding: 2px 6px; background: transparent; border: 1px solid var(--border-strong); border-radius: 3px; cursor: pointer; color: var(--text-tertiary); }
-    .select-all-btn:hover { background: var(--bg-hover); color: var(--text-secondary); }
-    .property-group-items { display: none; }
-    .property-group-items.expanded { display: block; }
-    
-    /* Binding Rows */
-    .binding-row { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--border-subtle); }
-    .binding-row:last-child { border-bottom: none; }
-    .binding-row:hover { background: var(--bg-hover); }
-    .binding-cell { padding: 8px 12px; display: flex; align-items: center; gap: 8px; font-size: 11px; font-family: 'SF Mono', 'Monaco', monospace; overflow: hidden; }
-    .binding-cell:first-child { border-right: 1px solid var(--border-subtle); }
-    .binding-checkbox { cursor: pointer; flex-shrink: 0; }
-    .binding-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
-    
-    /* Count Badge - Improved contrast */
-    .binding-count {
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--text-secondary);
-      background: var(--bg-tertiary);
-      padding: 2px 7px;
-      border-radius: 10px;
-      flex-shrink: 0;
-      cursor: pointer;
-      border: 1px solid var(--border-strong);
-      transition: all 0.15s ease;
-    }
-    .binding-count:hover {
-      background: var(--accent-primary);
-      color: white;
-      border-color: var(--accent-primary);
-    }
+/* ---- Layer 1: Raw Scale (immutable palette) ---- */
+:root {
+  /* Brand (warm golden) */
+  --color-brand-50:  #fcf6f1;
+  --color-brand-100: #f7ebdf;
+  --color-brand-200: #edd5bf;
+  --color-brand-300: #deb996;
+  --color-brand-400: #ca9663;
+  --color-brand-500: #be8346;
+  --color-brand-600: #ac7336;
+  --color-brand-700: #8e5e2b;
+  --color-brand-800: #734e28;
+  --color-brand-900: #5e4123;
+  --color-brand-950: #312111;
 
-    /* Element Navigator - for cycling through elements using a binding */
-    .element-navigator {
-      display: inline-flex;
-      align-items: center;
-      gap: 2px;
-      margin-left: 4px;
-      flex-shrink: 0;
-    }
-    .element-nav-btn {
-      width: 18px;
-      height: 18px;
-      padding: 0;
-      border: 1px solid var(--border-strong);
-      border-radius: 3px;
-      background: var(--bg-secondary);
-      color: var(--text-secondary);
-      font-size: 9px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: all 0.15s ease;
-    }
-    .element-nav-btn:hover:not(:disabled) {
-      background: var(--accent-primary);
-      color: white;
-      border-color: var(--accent-primary);
-    }
-    .element-nav-btn:disabled {
-      opacity: 0.3;
-      cursor: not-allowed;
-    }
-    .element-nav-info {
-      font-size: 10px;
-      color: var(--text-tertiary);
-      padding: 0 4px;
-      cursor: pointer;
-      min-width: 32px;
-      text-align: center;
-    }
-    .element-nav-info:hover {
-      color: var(--accent-primary);
-    }
-    .node-type-badge {
-      font-size: 8px;
-      font-weight: 600;
-      padding: 1px 4px;
-      border-radius: 3px;
-      text-transform: uppercase;
-      letter-spacing: 0.3px;
-    }
-    .node-type-badge.component { background: #9747ff; color: white; }
-    .node-type-badge.instance { background: #1bc47d; color: white; }
-    .node-type-badge.detached { background: #f24822; color: white; }
-    
-    .binding-preview { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .status-found { color: var(--success-text); }
-    .status-not-found { color: var(--error-text); font-weight: 500; }
-    .status-unchanged { color: var(--text-disabled); font-style: italic; cursor: default; }
-    
-    /* Warning Icon - Much more visible */
-    .status-icon { 
-      font-size: 14px; 
-      flex-shrink: 0; 
-      cursor: help;
-      transition: transform 0.15s ease;
-    }
-    .status-icon:hover {
-      transform: scale(1.2);
-    }
-    .status-icon-success { color: var(--success-text); }
-    .status-icon-error { 
-      color: var(--error-text); 
-      font-weight: bold;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 20px;
-      height: 20px;
-      background: var(--error-bg);
-      border: 1px solid var(--error-border);
-      border-radius: 50%;
-    }
-    
-    /* Global tooltip - positioned with JS */
-    #global-tooltip {
-      position: fixed;
-      background: #1a1a1a;
-      color: #ffffff;
-      padding: 8px 12px;
-      border-radius: 6px;
-      font-size: 11px;
-      font-family: 'Inter', -apple-system, sans-serif;
-      font-weight: 400;
-      line-height: 1.4;
-      max-width: 240px;
-      white-space: normal;
-      text-align: center;
-      z-index: 10000;
-      opacity: 0;
-      visibility: hidden;
-      transition: opacity 0.15s ease, visibility 0.15s ease;
-      pointer-events: none;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-    }
-    #global-tooltip.visible {
-      opacity: 1;
-      visibility: visible;
-    }
+  /* Neutral (cool grey) */
+  --color-neutral-0:   #feffff;
+  --color-neutral-50:  #f6f7f8;
+  --color-neutral-100: #e7e8e9;
+  --color-neutral-200: #d3d4d6;
+  --color-neutral-300: #b8bbbd;
+  --color-neutral-400: #9c9fa1;
+  --color-neutral-500: #7e8084;
+  --color-neutral-600: #5e6164;
+  --color-neutral-700: #404345;
+  --color-neutral-800: #27292b;
+  --color-neutral-900: #141517;
 
-    /* Tooltip trigger styling */
-    .has-tooltip {
-      cursor: help;
-    }
-    
-    /* Nested Instances */
-    .nested-instances-section { padding: 8px 12px; background: var(--warning-bg); border-top: 1px solid var(--warning-border); font-size: 11px; color: var(--warning-text); }
-    .nested-instances-section.hidden { display: none; }
-    .nested-instances-title { font-weight: 600; margin-bottom: 4px; }
-    .nested-instance-item { padding: 2px 0; }
-    
-    /* Footer */
-    .footer { display: flex; justify-content: space-between; align-items: center; padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--border-medium); }
-    .footer-left { display: flex; align-items: center; gap: 8px; }
-    .footer-stats { font-size: 11px; color: var(--text-tertiary); }
-    .footer-right { display: flex; align-items: center; gap: 8px; }
-    
-    /* Icon Buttons */
-    .icon-button { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; background: transparent; border: none; border-radius: 4px; cursor: pointer; color: var(--text-tertiary); position: relative; }
-    .icon-button:hover { background: var(--bg-hover); color: var(--text-secondary); }
-    .icon-button:disabled { opacity: 0.3; cursor: not-allowed; }
-    .icon-button:disabled:hover { background: transparent; color: var(--text-tertiary); }
-    
-    /* Icon Button Tooltips */
-    .icon-button .btn-tooltip {
-      position: absolute;
-      bottom: calc(100% + 6px);
-      left: 50%;
-      transform: translateX(-50%);
-      background: #1a1a1a;
-      color: #ffffff;
-      padding: 6px 10px;
-      border-radius: 4px;
-      font-size: 11px;
-      font-family: 'Inter', -apple-system, sans-serif;
-      white-space: nowrap;
-      z-index: 10000;
-      opacity: 0;
-      visibility: hidden;
-      transition: opacity 0.15s ease, visibility 0.15s ease;
-      pointer-events: none;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
-    }
-    .icon-button .btn-tooltip::after {
-      content: '';
-      position: absolute;
-      top: 100%;
-      left: 50%;
-      transform: translateX(-50%);
-      border: 5px solid transparent;
-      border-top-color: #1a1a1a;
-    }
-    .icon-button:hover .btn-tooltip {
-      opacity: 1;
-      visibility: visible;
-    }
-    
-    /* Undo/Redo Buttons */
-    .undo-redo-group { display: flex; gap: 2px; margin-right: 8px; }
-    .undo-redo-group .icon-button { 
-      border: 1px solid var(--border-medium); 
-      background: var(--bg-secondary);
-    }
-    .undo-redo-group .icon-button:hover:not(:disabled) { 
-      background: var(--bg-hover); 
-      border-color: var(--border-strong);
-    }
-    
-    /* History Panel */
-    .history-panel {
-      position: absolute;
-      bottom: 60px;
-      right: 12px;
-      width: 300px;
-      max-height: 220px;
-      background: var(--bg-primary);
-      border: 1px solid var(--border-medium);
-      border-radius: 6px;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-      z-index: 100;
-      display: none;
-    }
-    .history-panel.visible { display: block; }
-    .history-panel-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 10px 12px;
-      border-bottom: 1px solid var(--border-medium);
-      background: var(--bg-secondary);
-      border-radius: 6px 6px 0 0;
-    }
-    .history-panel-title { font-weight: 600; font-size: 12px; color: var(--text-primary); }
-    .history-panel-warning { 
-      font-size: 10px; 
-      color: var(--warning-text); 
-      background: var(--warning-bg);
-      padding: 2px 6px;
-      border-radius: 3px;
-      border: 1px solid var(--warning-border);
-    }
-    .history-panel-close { 
-      background: none; 
-      border: none; 
-      cursor: pointer; 
-      color: var(--text-tertiary);
-      padding: 2px;
-      font-size: 14px;
-    }
-    .history-panel-close:hover { color: var(--text-primary); }
-    .history-panel-content {
-      max-height: 160px;
-      overflow-y: auto;
-    }
-    .history-item {
-      padding: 10px 12px;
-      border-bottom: 1px solid var(--border-subtle);
-      font-size: 11px;
-      cursor: default;
-    }
-    .history-item:last-child { border-bottom: none; }
-    .history-item.current { background: var(--accent-primary); color: white; }
-    .history-item.future { opacity: 0.5; }
-    .history-item-time { font-size: 10px; color: var(--text-disabled); margin-top: 2px; }
-    .history-item.current .history-item-time { color: rgba(255,255,255,0.7); }
-    .history-empty { padding: 20px; text-align: center; color: var(--text-disabled); font-size: 11px; }
-    
-    /* Empty State */
-    .empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text-disabled); padding: 40px; text-align: center; }
-    .empty-state-icon { font-size: 48px; margin-bottom: 12px; opacity: 0.5; }
-    .empty-state-title { font-size: 14px; font-weight: 600; margin-bottom: 4px; color: var(--text-tertiary); }
-    .empty-state-desc { font-size: 12px; }
-    
-    /* Dialog */
-    .dialog-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000; }
-    .dialog-overlay.hidden { display: none; }
-    .dialog-box { background: var(--bg-primary); border-radius: 8px; padding: 20px; max-width: 360px; border: 1px solid var(--border-medium); }
-    .dialog-title { font-size: 14px; font-weight: 600; margin-bottom: 8px; color: var(--text-primary); }
-    .dialog-message { font-size: 12px; color: var(--text-secondary); margin-bottom: 16px; line-height: 1.5; }
-    .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; }
-    
-    /* Resize Handle */
-    #resize-corner { position: absolute; right: 4px; bottom: 4px; cursor: nwse-resize; z-index: 10000; opacity: 0.4; color: var(--text-tertiary); }
-    #resize-corner:hover { opacity: 0.8; }
-    
-    /* Scrollbar */
-    .property-groups::-webkit-scrollbar, .history-panel-content::-webkit-scrollbar { width: 8px; }
-    .property-groups::-webkit-scrollbar-track, .history-panel-content::-webkit-scrollbar-track { background: var(--bg-secondary); }
-    .property-groups::-webkit-scrollbar-thumb, .history-panel-content::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
-    .property-groups::-webkit-scrollbar-thumb:hover, .history-panel-content::-webkit-scrollbar-thumb:hover { background: var(--text-tertiary); }
+  /* Font stacks */
+  --font-heading: 'Geist', Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-body:    'Geist', Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono:    'Geist Mono', 'SF Mono', Monaco, Menlo, monospace;
 
-    /* Tabs */
-    .tabs { display: flex; gap: 0; margin-bottom: 12px; border-bottom: 1px solid var(--border-medium); }
-    .tab { padding: 8px 16px; font-size: 12px; font-weight: 500; color: var(--text-tertiary); background: transparent; border: none; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; transition: all 0.15s ease; }
-    .tab:hover { color: var(--text-primary); background: var(--bg-hover); }
-    .tab.active { color: var(--accent-primary); border-bottom-color: var(--accent-primary); }
-    .tab-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 6px; font-size: 10px; font-weight: 600; border-radius: 9px; }
-    .tab-badge-normal { background: var(--bg-tertiary); color: var(--text-secondary); }
-    .tab-badge-orphan { background: var(--orphan-bg); color: var(--orphan-text); }
-    .tab-panel { display: none; flex-direction: column; flex: 1; overflow: hidden; }
-    .tab-panel.active { display: flex; }
+  /* Spacing scale (4px base grid) */
+  --space-micro: 2px;
+  --space-tight: 4px;
+  --space-snug:  6px;
+  --space-base:  8px;
+  --space-comfy: 12px;
+  --space-wide:  16px;
+  --space-generous: 20px;
+  --space-dialog: 24px;
+  --space-empty: 32px;
+  --space-hero:  40px;
 
-    /* Orphaned Variables Section */
-    .orphan-section { background: var(--orphan-bg); border: 1px solid var(--orphan-border); border-radius: 6px; padding: 12px; margin-bottom: 12px; }
-    .orphan-section-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-    .orphan-section-icon { font-size: 16px; }
-    .orphan-section-title { font-weight: 600; font-size: 12px; color: var(--orphan-text); }
-    .orphan-section-desc { font-size: 11px; color: var(--orphan-text); opacity: 0.8; margin-bottom: 12px; line-height: 1.4; }
-    .orphan-row { display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--bg-primary); border: 1px solid var(--border-medium); border-radius: 4px; margin-bottom: 6px; }
-    .orphan-row:last-child { margin-bottom: 0; }
-    .orphan-info { flex: 1; min-width: 0; }
-    .orphan-property { font-size: 10px; font-weight: 600; color: var(--text-tertiary); text-transform: uppercase; margin-bottom: 2px; }
-    .orphan-nodes { font-size: 11px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .orphan-count { font-size: 10px; color: var(--text-tertiary); }
-    .orphan-action { flex-shrink: 0; }
-    .orphan-var-id { font-size: 10px; color: var(--text-disabled); font-family: 'SF Mono', 'Monaco', monospace; margin-bottom: 2px; }
-    .orphan-node-link { color: var(--accent-primary); cursor: pointer; text-decoration: underline; }
-    .orphan-node-link:hover { color: var(--accent-hover); }
-    .orphan-node-count { color: var(--text-disabled); font-size: 10px; }
+  /* Border radius */
+  --radius-sm:   2px;
+  --radius-md:   3px;
+  --radius-lg:   4px;
+  --radius-full: 50%;
 
-    /* Variable Picker Dropdown */
-    .variable-picker { position: relative; }
-    .variable-picker-btn { padding: 4px 8px; font-size: 11px; background: var(--accent-primary); color: white; border: none; border-radius: 4px; cursor: pointer; display: flex; align-items: center; gap: 4px; }
-    .variable-picker-btn:hover { background: var(--accent-hover); }
-    .variable-picker-dropdown { position: absolute; top: 100%; right: 0; margin-top: 4px; width: 280px; max-height: 240px; background: var(--bg-primary); border: 1px solid var(--border-medium); border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); z-index: 1000; display: none; overflow: hidden; }
-    .variable-picker-dropdown.visible { display: block; }
-    .variable-picker-search { padding: 8px; border-bottom: 1px solid var(--border-medium); }
-    .variable-picker-search input { width: 100%; padding: 6px 8px; border: 1px solid var(--border-strong); border-radius: 4px; font-size: 11px; background: var(--bg-secondary); color: var(--text-secondary); }
-    .variable-picker-search input:focus { outline: none; border-color: var(--accent-primary); }
-    .variable-picker-list { max-height: 180px; overflow-y: auto; }
-    .variable-picker-item { padding: 8px 12px; font-size: 11px; font-family: 'SF Mono', 'Monaco', monospace; cursor: pointer; border-bottom: 1px solid var(--border-subtle); }
-    .variable-picker-item:hover { background: var(--bg-hover); }
-    .variable-picker-item:last-child { border-bottom: none; }
-    .variable-picker-empty { padding: 16px; text-align: center; color: var(--text-disabled); font-size: 11px; }
-    .variable-picker-list::-webkit-scrollbar { width: 8px; }
-    .variable-picker-list::-webkit-scrollbar-track { background: var(--bg-secondary); }
-    .variable-picker-list::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
+  /* Transitions */
+  --transition-fast: 0.15s ease;
+  --transition-base: 0.2s ease;
+  --transition-slow: 0.25s ease;
+  --transition-toast: 0.3s ease;
+}
+
+/* ---- Layer 2: Semantic Aliases — Light Theme (default) ---- */
+:root,
+[data-theme="light"] {
+  --bg-primary:   #feffff;
+  --bg-secondary: #f6f7f8;
+  --bg-tertiary:  #e7e8e9;
+  --bg-hover:     #eeeff0;
+  --bg-active:    #d3d4d6;
+
+  --text-primary:   #141517;
+  --text-secondary: #404345;
+  --text-tertiary:  #6b6e72;
+  --text-disabled:  #888b8e;
+
+  --border-strong: #b8bbbd;
+  --border-medium: #d3d4d6;
+  --border-subtle: #e7e8e9;
+
+  --accent-primary:    #be8346;
+  --accent-hover:      #ac7336;
+  --accent-active:     #8e5e2b;
+  --accent-text:       #8e5e2b;
+  --accent-bg:         #fcf6f1;
+  --accent-on-accent:  #141517;
+
+  --success-bg:     #f0f5f1;
+  --success-text:   #3a7d5c;
+  --success-border: #c8ddd0;
+  --warning-bg:     #f8f3e8;
+  --warning-text:   #8a6b2e;
+  --warning-border: #ddd0b0;
+  --error-bg:       #f8efee;
+  --error-text:     #b53d3d;
+  --error-border:   #ddc8c8;
+
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.06);
+  --shadow-md: 0 2px 4px rgba(0,0,0,0.08);
+  --shadow-lg: 0 4px 8px rgba(0,0,0,0.12);
+
+  /* Plugin-specific: Orphan purple */
+  --orphan-bg: #f3e8fc;
+  --orphan-text: #6b21a8;
+  --orphan-border: #c084fc;
+}
+
+/* ---- Layer 2: Semantic Aliases — Dark Theme ---- */
+[data-theme="dark"] {
+  --bg-primary:   #141517;
+  --bg-secondary: #27292b;
+  --bg-tertiary:  #404345;
+  --bg-hover:     #333638;
+  --bg-active:    #5e6164;
+
+  --text-primary:   #feffff;
+  --text-secondary: #e7e8e9;
+  --text-tertiary:  #b8bbbd;
+  --text-disabled:  #7e8084;
+
+  --border-strong: #5e6164;
+  --border-medium: #404345;
+  --border-subtle: #27292b;
+
+  --accent-primary:    #be8346;
+  --accent-hover:      #ca9663;
+  --accent-active:     #ac7336;
+  --accent-text:       #deb996;
+  --accent-bg:         #312111;
+  --accent-on-accent:  #141517;
+
+  --success-bg:     #1a2e24;
+  --success-text:   #6abf8a;
+  --success-border: #2d4a3d;
+  --warning-bg:     #2e2a1e;
+  --warning-text:   #d4a83a;
+  --warning-border: #4a3d2d;
+  --error-bg:       #2e1e1e;
+  --error-text:     #e06060;
+  --error-border:   #4a2d2d;
+
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.20);
+  --shadow-md: 0 2px 4px rgba(0,0,0,0.30);
+  --shadow-lg: 0 4px 8px rgba(0,0,0,0.40);
+
+  /* Plugin-specific: Orphan purple (dark) */
+  --orphan-bg: #2d1a3d;
+  --orphan-text: #d8b4fe;
+  --orphan-border: #7c3aed;
+}
+
+/* ================================================================
+   3. FOCUS & ACCESSIBILITY
+   ================================================================ */
+*:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+*:focus:not(:focus-visible) { outline: none; }
+
+::selection { background: rgba(190, 131, 70, 0.3); color: inherit; }
+::-moz-selection { background: rgba(190, 131, 70, 0.3); color: inherit; }
+[data-theme="dark"] ::selection { background: rgba(202, 150, 99, 0.35); color: inherit; }
+[data-theme="dark"] ::-moz-selection { background: rgba(202, 150, 99, 0.35); color: inherit; }
+
+/* ================================================================
+   4. LAYOUT
+   ================================================================ */
+.container { display: flex; flex-direction: column; height: 100vh; padding: 0; background: var(--bg-primary); }
+
+/* ================================================================
+   5. BUTTONS
+   ================================================================ */
+.btn {
+  min-height: 30px;
+  padding: 0 16px;
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+  white-space: nowrap;
+  line-height: 1;
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+}
+.btn:hover { background: var(--bg-hover); }
+.btn:active { background: var(--bg-active); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
+.btn-primary {
+  background: transparent;
+  color: var(--accent-text);
+  border: 1px solid var(--accent-primary);
+}
+.btn-primary:hover { background: var(--accent-bg); border-color: var(--accent-hover); color: var(--accent-text); }
+.btn-primary:active { background: var(--accent-bg); border-color: var(--accent-active); color: var(--accent-active); }
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
+.btn-secondary {
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-strong);
+}
+.btn-secondary:hover { background: var(--bg-hover); }
+.btn-secondary:active { background: var(--bg-active); }
+.btn-xs {
+  min-height: 22px;
+  padding: 0 8px;
+  font-size: 10px;
+}
+.btn-apply-find-replace { padding: 0 20px; }
+
+/* ================================================================
+   6. ICON BUTTONS
+   ================================================================ */
+.icon-btn {
+  width: 30px;
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  color: var(--text-tertiary);
+  position: relative;
+  flex-shrink: 0;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+.icon-btn:hover { background: var(--bg-hover); color: var(--text-secondary); }
+.icon-btn:active { background: var(--bg-active); }
+.icon-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.icon-btn:disabled:hover { background: transparent; color: var(--text-tertiary); }
+.icon-btn:disabled .tooltip { display: none; }
+.icon-btn svg { pointer-events: none; }
+
+/* ================================================================
+   7. TOOLTIPS
+   ================================================================ */
+.tooltip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 10px;
+  font-family: var(--font-body);
+  white-space: nowrap;
+  z-index: 10000;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--transition-fast), visibility var(--transition-fast);
+  pointer-events: none;
+  box-shadow: var(--shadow-md);
+}
+.icon-btn:hover .tooltip { opacity: 1; visibility: visible; }
+.tooltip-trigger:hover .tooltip { opacity: 1; visibility: visible; }
+.tooltip-bottom { bottom: auto; top: calc(100% + 6px); }
+.tooltip-left { left: 0; transform: none; }
+.tooltip-right { left: auto; right: 0; transform: none; }
+.tooltip.tooltip--warning {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  border: 1px solid var(--warning-border);
+  width: 200px;
+  white-space: normal;
+  line-height: 1.4;
+  text-align: left;
+}
+.btn-disabled-wrapper {
+  position: relative;
+  display: inline-flex;
+}
+.btn-disabled-wrapper:not(.tooltip-trigger) .tooltip {
+  display: none;
+}
+
+/* ================================================================
+   8. FIND/REPLACE SECTION
+   ================================================================ */
+.scope-header {
+  margin: 8px 12px 6px;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+}
+.scope-icon {
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+.scope-icon svg { width: 16px; height: 16px; display: block; }
+.scope-icon.component,
+.scope-icon.component-set,
+.scope-icon.instance { color: #9747ff; }
+.scope-icon.frame,
+.scope-icon.section { color: #0d99ff; }
+.scope-icon.text { color: var(--text-secondary); }
+.scope-main { min-width: 0; display: flex; align-items: center; gap: 6px; flex: 1; }
+.selection-title { font-size: 12px; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.selection-title.no-selection { color: var(--text-tertiary); font-weight: 500; }
+.scope-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.scan-lock-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+.scan-lock-toggle:hover { background: var(--bg-hover); color: var(--text-primary); }
+.scan-lock-toggle[aria-pressed="true"] { border-color: var(--accent-primary); color: var(--accent-text); background: var(--accent-bg); }
+.scan-lock-toggle svg { width: 12px; height: 12px; display: block; }
+.find-replace-section { background: var(--bg-secondary); border: 1px solid var(--border-medium); border-radius: var(--radius-lg); padding: 12px; margin: 0 12px 12px; }
+.find-replace-row { display: flex; gap: 8px; align-items: start; margin-bottom: 8px; }
+.find-replace-row:last-child { margin-bottom: 0; }
+.find-replace-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.input-group { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 4px 6px; flex: 1; min-width: 0; }
+.input-group label { font-size: 11px; font-weight: 600; color: var(--text-tertiary); }
+.input-control-row { display: flex; min-width: 0; gap: 4px; }
+.input-group input[type="text"] {
+  width: 100%;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+}
+.input-group input[type="text"]:focus { outline: none; border-color: var(--accent-primary); }
+.input-group input[type="text"]::placeholder { color: var(--text-disabled); }
+.find-nav {
+  display: inline-flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.find-nav-btn {
+  width: 28px;
+  height: 30px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+.find-nav-btn:hover:not(:disabled) { background: var(--accent-bg); color: var(--accent-text); border-color: var(--accent-primary); }
+.find-nav-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.input-helper {
+  grid-column: 2;
+  min-height: 14px;
+  font-size: 10px;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.input-helper.has-matches { color: var(--accent-text); }
+.input-helper.no-matches { color: var(--error-text); }
+.options-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.find-replace-action { margin-left: auto; align-self: center; }
+.checkbox-label { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 11px; color: var(--text-secondary); }
+.checkbox-label input[type="checkbox"] { cursor: pointer; accent-color: var(--accent-primary); width: 14px; height: 14px; flex-shrink: 0; }
+.options-divider { width: 1px; height: 18px; background: var(--border-medium); flex-shrink: 0; }
+
+/* Target Collection Dropdown */
+.target-collection-group { display: grid; grid-template-columns: auto minmax(160px, 220px); align-items: center; gap: 2px 6px; margin-left: auto; }
+.collection-label { font-size: 11px; color: var(--text-tertiary); font-weight: 500; }
+.collection-helper { grid-column: 2; font-size: 10px; color: var(--text-tertiary); line-height: 1.3; }
+.collection-select {
+  min-height: 30px;
+  padding: 0 28px 0 10px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-lg);
+  font-size: 11px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  cursor: pointer;
+  width: 100%;
+  max-width: 220px;
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%236b6e72' viewBox='0 0 256 256'%3E%3Cpath d='M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+}
+[data-theme="dark"] .collection-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%23b8bbbd' viewBox='0 0 256 256'%3E%3Cpath d='M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z'/%3E%3C/svg%3E");
+}
+.collection-select:focus { outline: none; border-color: var(--accent-primary); }
+
+/* Preview Status Row */
+.preview-status-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-medium);
+  font-size: 11px;
+}
+.preview-status-row.hidden { display: none; }
+.preview-status-success { color: var(--success-text); font-weight: 500; }
+.preview-status-error { color: var(--error-text); font-weight: 500; }
+.preview-status-info { color: var(--text-tertiary); }
+.preview-filter-row {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin-top: 8px;
+}
+.preview-filter-row.hidden { display: none; }
+.preview-filter-btn {
+  min-height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  font-size: 10px;
+  cursor: pointer;
+}
+.preview-filter-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.preview-filter-btn.active { border-color: var(--accent-primary); color: var(--accent-text); background: var(--accent-bg); }
+
+/* ================================================================
+   9. MAIN CONTENT
+   ================================================================ */
+.main-content { flex: 1; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border-medium); border-radius: var(--radius-lg); background: var(--bg-primary); margin: 0 12px 12px; }
+.columns-header {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-medium);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.48px;
+}
+.columns-header > div { padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; }
+.columns-header > div:first-child { border-right: 1px solid var(--border-medium); }
+.accordion-controls { display: flex; gap: 4px; }
+.accordion-ctrl-btn {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* ================================================================
+   10. PROPERTY GROUPS (ACCORDIONS)
+   ================================================================ */
+.property-groups { flex: 1; overflow-y: auto; overflow-x: hidden; }
+.property-group { border-bottom: 1px solid var(--border-medium); }
+.property-group:last-child { border-bottom: none; }
+.property-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: var(--bg-secondary);
+  cursor: pointer;
+  user-select: none;
+  transition: background var(--transition-fast);
+}
+.property-group-header:hover { background: var(--bg-hover); }
+.property-group-header:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
+.property-group-header-left { display: flex; align-items: center; gap: 8px; }
+.property-group-toggle { font-size: 10px; color: var(--text-tertiary); width: 16px; }
+.property-group-title { font-weight: 600; font-size: 11px; color: var(--text-primary); }
+.property-group-count {
+  display: inline-flex;
+  min-width: 18px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 400;
+  background: transparent;
+  color: var(--accent-text);
+  border: 1px solid var(--accent-primary);
+  flex-shrink: 0;
+}
+.select-all-btn {
+  font-size: 10px;
+  padding: 2px 6px;
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  color: var(--text-tertiary);
+  font-family: var(--font-body);
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+.select-all-btn:hover { background: var(--bg-hover); color: var(--text-secondary); }
+.property-group-items { display: none; }
+.property-group-items.expanded { display: block; }
+.property-group.accordion.collapsed > .property-group-items { display: none; }
+.property-group.accordion:not(.collapsed) > .property-group-items { display: block; }
+
+/* ================================================================
+   11. BINDING ROWS
+   ================================================================ */
+.binding-row { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--border-subtle); }
+.binding-row:last-child { border-bottom: none; }
+.binding-row:hover { background: var(--bg-hover); }
+.binding-row.row-selected { background: var(--bg-primary); }
+.binding-row.row-find-current { box-shadow: inset 3px 0 0 var(--accent-primary); background: var(--accent-bg); }
+.binding-cell { padding: 8px 12px; display: flex; align-items: center; gap: 8px; font-size: 11px; font-family: var(--font-mono); overflow: hidden; }
+.binding-cell:first-child { border-right: 1px solid var(--border-subtle); }
+.binding-checkbox { cursor: pointer; flex-shrink: 0; accent-color: var(--accent-primary); width: 14px; height: 14px; }
+.binding-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-size: 10px; }
+
+/* Count Badge */
+.binding-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 400;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border-medium);
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+.binding-count:hover {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  border-color: var(--accent-primary);
+}
+.binding-count.is-active {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  border-color: var(--accent-primary);
+}
+
+/* Element Navigator */
+.element-navigator { display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; flex-shrink: 0; }
+.element-nav-btn {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 9px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all var(--transition-fast);
+}
+.element-nav-btn:hover:not(:disabled) { background: var(--accent-primary); color: white; border-color: var(--accent-primary); }
+.element-nav-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+.element-nav-info {
+  font-size: 10px;
+  color: var(--text-tertiary);
+  padding: 0 4px;
+  cursor: pointer;
+  min-width: 32px;
+  text-align: center;
+  font-family: var(--font-mono);
+}
+.element-nav-info:hover { color: var(--accent-text); }
+.node-type-badge {
+  font-size: 8px;
+  font-weight: 600;
+  padding: 1px 4px;
+  border-radius: var(--radius-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  font-family: var(--font-mono);
+}
+.node-type-badge.component { background: #9747ff; color: white; }
+.node-type-badge.instance { background: #1bc47d; color: white; }
+.node-type-badge.detached { background: #f24822; color: white; }
+
+.binding-preview { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-found { color: var(--success-text); }
+.status-not-found { color: var(--text-secondary); }
+.status-not-found-segment { color: var(--error-text); font-weight: 700; background: var(--error-bg); border-radius: var(--radius-sm); padding: 0 2px; }
+.status-unchanged { color: var(--text-disabled); font-style: italic; cursor: default; }
+.row-status {
+  flex-shrink: 0;
+  font-family: var(--font-body);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.row-status-error { color: var(--error-text); }
+
+/* Warning Icon */
+.status-icon {
+  font-size: 14px;
+  flex-shrink: 0;
+  cursor: help;
+  transition: transform var(--transition-fast);
+}
+.status-icon:hover { transform: scale(1.2); }
+.status-icon-success { color: var(--success-text); }
+.status-icon-error {
+  color: var(--error-text);
+  font-weight: bold;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  background: var(--error-bg);
+  border: 1px solid var(--error-border);
+  border-radius: var(--radius-full);
+}
+
+/* Global tooltip - positioned with JS */
+#global-tooltip {
+  position: fixed;
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  padding: 8px 12px;
+  border-radius: var(--radius-lg);
+  font-size: 11px;
+  font-family: var(--font-body);
+  font-weight: 400;
+  line-height: 1.4;
+  max-width: 240px;
+  white-space: normal;
+  text-align: center;
+  z-index: 10000;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--transition-fast), visibility var(--transition-fast);
+  pointer-events: none;
+  box-shadow: var(--shadow-lg);
+}
+#global-tooltip.visible { opacity: 1; visibility: visible; }
+
+/* ================================================================
+   12. NESTED INSTANCES
+   ================================================================ */
+.secondary-tab-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin: 0 12px 8px;
+}
+.nested-edit-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.nested-edit-toggle input { width: 14px; height: 14px; accent-color: var(--accent-primary); }
+.nested-content,
+.missing-content { margin-top: 0; }
+.nested-instance-header-title {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+}
+.nested-instance-header-title .property-group-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nested-instance-source {
+  font-size: 10px;
+  color: var(--text-tertiary);
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nested-binding-row .binding-cell:last-child,
+.orphan-binding-row .binding-cell:last-child {
+  justify-content: space-between;
+  gap: 8px;
+}
+.nested-binding-row .binding-cell:first-child,
+.orphan-binding-row .binding-cell:first-child {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  overflow: visible;
+}
+.nested-binding-row .binding-name,
+.orphan-binding-row .binding-name {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.binding-property-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  border: 1px solid var(--border-medium);
+  color: var(--text-tertiary);
+  font-size: 9px;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+.nested-instance-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  font-size: 9px;
+  font-family: var(--font-mono);
+  border: 1px solid var(--border-medium);
+  color: var(--text-secondary);
+  background: var(--bg-secondary);
+}
+.nested-instance-badge.locked { color: var(--warning-text); border-color: var(--warning-border); background: var(--warning-bg); }
+.nested-instance-badge.editable { color: var(--accent-text); border-color: var(--accent-primary); background: var(--accent-bg); }
+.nested-instance-actions { display: flex; gap: 4px; align-items: center; flex-shrink: 0; margin-left: auto; }
+.nested-empty { padding: 20px; }
+.nested-edit-locked .nested-instance-badge.editable { opacity: 0.55; }
+.nested-edit-locked .nested-binding-row.has-editable { background: var(--bg-secondary); }
+
+/* ================================================================
+   13. TABS
+   ================================================================ */
+.tabs { display: flex; gap: 4px; margin: 0 12px 8px; flex-shrink: 0; }
+.tab {
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  font-family: var(--font-body);
+}
+.tab:hover { color: var(--text-primary); background: var(--bg-hover); }
+.tab.active { color: var(--text-primary); background: var(--bg-primary); border-color: var(--accent-primary); }
+.tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin-left: 6px;
+  font-size: 10px;
+  font-weight: 400;
+  font-family: var(--font-mono);
+  border-radius: 9px;
+}
+.tab-badge-normal,
+.tab-badge-orphan { background: transparent; color: var(--text-secondary); border: 1px solid var(--border-medium); }
+.tab.active .tab-badge-normal { background: var(--accent-bg); color: var(--accent-text); border-color: var(--accent-primary); }
+.tab.active .tab-badge-orphan { background: var(--orphan-bg); color: var(--orphan-text); border-color: var(--orphan-border); }
+.tab-panel { display: none; flex-direction: column; flex: 1; overflow: hidden; }
+.tab-panel.active { display: flex; }
+
+/* ================================================================
+   14. ORPHANED VARIABLES SECTION
+   ================================================================ */
+.orphan-section { background: var(--orphan-bg); border: 1px solid var(--orphan-border); border-radius: var(--radius-lg); padding: 12px; margin-bottom: 12px; }
+.orphan-section-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.orphan-section-icon { font-size: 16px; color: var(--orphan-text); }
+.orphan-section-title { font-weight: 600; font-size: 12px; color: var(--orphan-text); }
+.orphan-section-desc { font-size: 11px; color: var(--orphan-text); opacity: 0.8; margin-bottom: 12px; line-height: 1.4; }
+.orphan-row { display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--bg-primary); border: 1px solid var(--border-medium); border-radius: var(--radius-md); margin-bottom: 6px; }
+.orphan-row:last-child { margin-bottom: 0; }
+.orphan-info { flex: 1; min-width: 0; }
+.orphan-property { font-size: 10px; font-weight: 600; color: var(--text-tertiary); text-transform: uppercase; margin-bottom: 2px; font-family: var(--font-mono); }
+.orphan-nodes { font-size: 11px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.orphan-count { font-size: 10px; color: var(--text-tertiary); }
+.orphan-action { flex-shrink: 0; }
+.orphan-var-id { font-size: 10px; color: var(--text-disabled); font-family: var(--font-mono); margin-bottom: 2px; }
+.orphan-node-link { color: var(--accent-text); cursor: pointer; text-decoration: underline; }
+.orphan-node-link:hover { color: var(--accent-hover); }
+.orphan-node-count { color: var(--text-disabled); font-size: 10px; font-family: var(--font-mono); }
+
+/* Variable Picker Dropdown */
+.variable-picker { position: relative; }
+.variable-picker-btn {
+  min-height: 30px;
+  padding: 0 12px;
+  font-size: 11px;
+  background: transparent;
+  color: var(--accent-text);
+  border: 1px solid var(--accent-primary);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-body);
+  transition: background var(--transition-fast);
+}
+.variable-picker-btn:hover { background: var(--accent-bg); }
+.variable-picker-dropdown {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 4px;
+  width: 280px;
+  max-height: 240px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  z-index: 10000;
+  display: none;
+  overflow: hidden;
+}
+.variable-picker-dropdown.visible { display: block; }
+.variable-picker-search {
+  padding: 8px;
+  border-bottom: 1px solid var(--border-medium);
+}
+.variable-picker-search.search-wrapper {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-secondary);
+}
+.variable-picker-search input,
+.variable-picker-search .search-input {
+  width: 100%;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-md);
+  font-size: 11px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+}
+.variable-picker-search input:focus,
+.variable-picker-search .search-input:focus { outline: none; border-color: var(--accent-primary); }
+.variable-picker-search input::placeholder,
+.variable-picker-search .search-input::placeholder { color: var(--text-disabled); }
+.search-clear-btn {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+.search-clear-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+.search-clear-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.variable-picker-search-meta {
+  grid-column: 1 / -1;
+  min-height: 14px;
+  font-size: 10px;
+  color: var(--text-tertiary);
+}
+.variable-picker-list { max-height: 180px; overflow-y: auto; }
+.variable-picker-item {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  cursor: pointer;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+  text-align: left;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+.variable-picker-item:hover,
+.variable-picker-item:focus-visible { background: var(--bg-hover); color: var(--text-primary); outline: none; }
+.variable-picker-item:last-child { border-bottom: none; }
+.variable-picker-item-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.variable-picker-item-meta {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-body);
+  font-size: 10px;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search-highlight {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  border-radius: 3px;
+  padding: 0 1px;
+}
+.variable-picker-empty { padding: 16px; text-align: center; color: var(--text-disabled); font-size: 11px; }
+
+/* ================================================================
+   15. FOOTER
+   ================================================================ */
+.footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 12px;
+  border-top: 1px solid var(--border-medium);
+  background: var(--bg-secondary);
+  gap: 8px;
+  flex-shrink: 0;
+}
+.footer-left { display: flex; align-items: center; gap: 4px; }
+.footer-stats { font-size: 11px; color: var(--text-tertiary); margin-left: 4px; }
+.footer-right { display: flex; align-items: center; gap: 8px; padding-right: 20px; }
+
+/* Undo/Redo Group */
+.undo-redo-group { display: flex; gap: 2px; margin-right: 8px; }
+.undo-redo-group .icon-btn {
+  border: 1px solid var(--border-medium);
+  background: var(--bg-secondary);
+}
+.undo-redo-group .icon-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+
+/* ================================================================
+   16. HISTORY PANEL
+   ================================================================ */
+.history-panel {
+  position: absolute;
+  bottom: 60px;
+  right: 12px;
+  width: 300px;
+  max-height: 220px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  z-index: 10000;
+  display: none;
+}
+.history-panel.visible { display: block; }
+.history-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-medium);
+  background: var(--bg-secondary);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+.history-panel-title { font-weight: 600; font-size: 12px; color: var(--text-primary); }
+.history-panel-warning {
+  font-size: 10px;
+  color: var(--warning-text);
+  background: var(--warning-bg);
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--warning-border);
+}
+.history-panel-close {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--text-tertiary);
+  padding: 2px;
+  font-size: 14px;
+  transition: color var(--transition-fast);
+}
+.history-panel-close:hover { color: var(--text-primary); }
+.history-panel-content { max-height: 160px; overflow-y: auto; }
+.history-item {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 11px;
+  cursor: default;
+}
+.history-item:last-child { border-bottom: none; }
+.history-item.current { background: var(--accent-bg); color: var(--accent-text); border-left: 3px solid var(--accent-primary); }
+.history-item.future { opacity: 0.5; }
+.history-item-time { font-size: 10px; color: var(--text-disabled); margin-top: 2px; font-family: var(--font-mono); }
+.history-item.current .history-item-time { color: var(--accent-text); opacity: 0.7; }
+.history-empty { padding: 20px; text-align: center; color: var(--text-disabled); font-size: 11px; }
+
+/* ================================================================
+   17. EMPTY STATE
+   ================================================================ */
+.empty-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-tertiary);
+  padding: 32px 24px;
+  text-align: center;
+  background: transparent;
+}
+.empty-state-title { font-family: var(--font-body); font-size: 14px; font-weight: 700; margin-bottom: 6px; color: var(--text-primary); }
+.empty-state-desc { max-width: 360px; font-size: 11px; line-height: 1.5; }
+.empty-state-actions { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 14px; }
+
+/* ================================================================
+   18. DIALOG
+   ================================================================ */
+.dialog-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 10000; animation: fadeIn 0.15s ease; }
+.dialog-overlay.hidden { display: none; }
+.dialog-box { background: var(--bg-primary); border-radius: var(--radius-lg); padding: 24px; max-width: 360px; border: 1px solid var(--border-medium); box-shadow: var(--shadow-lg); animation: slideUp 0.2s ease; }
+.dialog-title { font-family: var(--font-body); font-size: 15px; font-weight: 700; margin-bottom: 8px; color: var(--text-primary); }
+.dialog-message { font-size: 12px; color: var(--text-secondary); margin-bottom: 16px; line-height: 1.5; }
+.dialog-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.dialog-close-btn {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-md);
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+.dialog-close-btn:hover { background: var(--bg-hover); color: var(--text-secondary); }
+.hidden { display: none !important; }
+
+/* ================================================================
+   18b. HELP / ABOUT DIALOG
+   ================================================================ */
+.help-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10002;
+  background: rgba(0,0,0,0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+[data-theme="dark"] .help-backdrop { background: rgba(0,0,0,0.55); }
+.help-modal {
+  /* 520px is the floor (the old fixed width); grows proportionally with the
+     plugin window so wider windows get a wider, less-scrolly modal. */
+  width: clamp(520px, 58vw, 900px);
+  max-height: 84vh;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.help-modal-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-medium);
+  flex-shrink: 0;
+}
+.help-modal-title {
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+.help-modal-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  scrollbar-width: none;
+}
+.help-modal-body::-webkit-scrollbar { display: none; }
+.help-section { display: flex; flex-direction: column; gap: 8px; }
+.help-section-title {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--accent-primary);
+  letter-spacing: 0.05em;
+}
+.help-para {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+.help-steps,
+.help-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 18px;
+  margin: 0;
+}
+.help-steps li,
+.help-checklist li {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+.help-term {
+  padding: 10px 12px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.help-term-name {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-primary);
+  text-transform: uppercase;
+}
+.help-term-def {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+/* ================================================================
+   19. TOAST
+   ================================================================ */
+.toast {
+  position: fixed;
+  bottom: 34px;
+  left: 50%;
+  transform: translateX(-50%) translateY(8px);
+  z-index: 10001;
+  padding: 10px 20px;
+  border-radius: var(--radius-lg);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--transition-toast), transform var(--transition-toast), visibility var(--transition-toast);
+  pointer-events: none;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+.toast.visible { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); }
+.toast-success { background: var(--success-bg); color: var(--success-text); border: 1px solid var(--success-border); }
+.toast-error { background: var(--error-bg); color: var(--error-text); border: 1px solid var(--error-border); }
+.toast-warning { background: var(--warning-bg); color: var(--warning-text); border: 1px solid var(--warning-border); }
+
+/* ================================================================
+   20. RESIZE HANDLE
+   ================================================================ */
+#resize-corner { position: absolute; right: 4px; bottom: 4px; cursor: nwse-resize; touch-action: none; user-select: none; z-index: 10000; opacity: 0.4; color: var(--text-tertiary); }
+#resize-corner:hover { opacity: 0.8; }
+
+/* ================================================================
+   21. SCROLLBARS
+   ================================================================ */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: var(--bg-secondary); }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: var(--radius-lg); border: 2px solid var(--bg-secondary); }
+::-webkit-scrollbar-thumb:hover { background: var(--text-disabled); }
+
+/* ================================================================
+   22. ANIMATIONS
+   ================================================================ */
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slideUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
   </style>
 </head>
 <body>
  <div class="container">
+    <div class="scope-header" id="scope-header">
+      <div class="scope-icon" id="scope-icon" aria-hidden="true"></div>
+      <div class="scope-main">
+        <span class="selection-title" id="selection-title">No Figma selection</span>
+        <button class="scan-lock-toggle" id="selection-lock-toggle" type="button" aria-pressed="false" title="Keep this scope while selecting bound nodes in Figma">
+          <span class="scope-lock-icon" aria-hidden="true"></span>
+          <span id="selection-lock-label">Lock</span>
+        </button>
+      </div>
+    </div>
+
     <!-- Tabs -->
-    <div class="tabs">
-      <button class="tab active" id="tab-variables" onclick="switchTab('variables')">
-        Variables <span class="tab-badge tab-badge-normal" id="tab-badge-variables">0</span>
+    <div class="tabs" role="tablist" aria-label="Variable Remapper views">
+      <button class="tab active" id="tab-variables" type="button" role="tab" aria-selected="true" aria-controls="panel-variables" onclick="switchTab('variables')">
+        Selection variables <span class="tab-badge tab-badge-normal" id="tab-badge-variables">0</span>
       </button>
-      <button class="tab" id="tab-orphaned" onclick="switchTab('orphaned')">
-        Orphaned <span class="tab-badge tab-badge-orphan" id="tab-badge-orphaned">0</span>
+      <button class="tab" id="tab-nested" type="button" role="tab" aria-selected="false" aria-controls="panel-nested" onclick="switchTab('nested')">
+        Nested instances <span class="tab-badge tab-badge-normal" id="tab-badge-nested">0</span>
+      </button>
+      <button class="tab" id="tab-missing" type="button" role="tab" aria-selected="false" aria-controls="panel-missing" onclick="switchTab('missing')">
+        Missing bindings <span class="tab-badge tab-badge-orphan" id="tab-badge-missing">0</span>
       </button>
     </div>
-    
+
     <!-- Variables Tab -->
-    <div class="tab-panel active" id="panel-variables">
+    <div class="tab-panel active" id="panel-variables" role="tabpanel" aria-labelledby="tab-variables">
       <div class="find-replace-section">
-        <div class="find-replace-row">
-          <div class="input-group"><label>Find:</label><input type="text" id="find-input" placeholder="e.g. brand"></div>
-          <div class="input-group"><label>Replace:</label><input type="text" id="replace-input" placeholder="e.g. neutral"></div>
-          <button class="btn btn-apply-find-replace" id="apply-find-replace-btn">▶ Preview</button>
+        <div class="find-replace-row find-replace-main">
+          <div class="input-group">
+            <label for="find-input">Text to replace:</label>
+            <div class="input-control-row">
+              <input type="text" id="find-input" placeholder="e.g. brand" autocomplete="off">
+              <div class="find-nav" aria-label="Find result navigation">
+                <button class="find-nav-btn" type="button" id="find-prev-btn" aria-label="Previous Find match" disabled>▲</button>
+                <button class="find-nav-btn" type="button" id="find-next-btn" aria-label="Next Find match" disabled>▼</button>
+              </div>
+            </div>
+            <div class="input-helper" id="find-match-status">Highlights matching token path parts.</div>
+          </div>
+          <div class="input-group">
+            <label for="replace-input">Replace with:</label>
+            <input type="text" id="replace-input" placeholder="e.g. neutral" autocomplete="off">
+            <div class="input-helper">Swap one token path link, for example brand to neutral.</div>
+          </div>
         </div>
         <div class="find-replace-row options-row">
-          <label class="checkbox-label"><input type="checkbox" id="whole-segment-checkbox" checked><span>Whole segment only</span></label>
-          <label class="checkbox-label"><input type="checkbox" id="case-sensitive-checkbox" checked><span>Case sensitive</span></label>
+          <label class="checkbox-label"><input type="checkbox" id="whole-segment-checkbox"><span>Whole segment only</span></label>
+          <label class="checkbox-label"><input type="checkbox" id="case-sensitive-checkbox"><span>Case sensitive</span></label>
+          <span class="options-divider" aria-hidden="true"></span>
+          <label class="checkbox-label"><input type="checkbox" id="show-matches-only-checkbox"><span>Show only Find matches</span></label>
           <div class="target-collection-group">
-            <label class="collection-label">Target:</label>
+            <label class="collection-label" for="target-collection-select">Replacement scope:</label>
             <select id="target-collection-select" class="collection-select">
-              <option value="same">Same collection</option>
+              <option value="same">Same collection only</option>
             </select>
+            <div class="collection-helper">Preview looks for replacement variables in this scope.</div>
           </div>
+          <button class="btn btn-primary btn-apply-find-replace find-replace-action" id="apply-find-replace-btn">Preview replacements</button>
         </div>
         <div class="preview-status-row hidden" id="preview-status-row">
           <span class="preview-status-success" id="preview-success-count"></span>
           <span class="preview-status-error" id="preview-error-count"></span>
           <span class="preview-status-info" id="preview-unchanged-count"></span>
         </div>
+        <div class="preview-filter-row hidden" id="preview-filter-row" aria-label="Preview result filters">
+          <button class="preview-filter-btn active" type="button" data-preview-filter="all">All</button>
+          <button class="preview-filter-btn" type="button" data-preview-filter="previewed">Previewed</button>
+          <button class="preview-filter-btn" type="button" data-preview-filter="ready">Ready</button>
+          <button class="preview-filter-btn" type="button" data-preview-filter="missing">Missing</button>
+        </div>
       </div>
       <div class="main-content">
-        <div class="columns-header"><div><span>Current Variable</span><div class="accordion-controls"><button class="accordion-ctrl-btn" onclick="expandAllGroups()">Expand All</button><button class="accordion-ctrl-btn" onclick="collapseAllGroups()">Collapse All</button></div></div><div>Remapped To</div></div>
+        <div class="columns-header"><div><span>Current Variable</span><div class="accordion-controls"><button class="btn btn-secondary btn-xs accordion-ctrl-btn" type="button" id="expand-all-groups-btn" onclick="expandAllGroups()">Expand All</button><button class="btn btn-secondary btn-xs accordion-ctrl-btn" type="button" id="collapse-all-groups-btn" onclick="collapseAllGroups()">Collapse All</button></div></div><div>Remapped To</div></div>
         <div class="property-groups" id="property-groups">
           <div class="empty-state" id="empty-state">
-            <div class="empty-state-icon">🎯</div>
-            <div class="empty-state-title">Select a component</div>
-            <div class="empty-state-desc">Select one or more components to scan their bound variables</div>
+            <div class="empty-state-title">Select layers or components in Figma</div>
+            <div class="empty-state-desc">Remapper follows the current Figma selection automatically and shows direct variable bindings here.</div>
           </div>
-        </div>
-        <div class="nested-instances-section hidden" id="nested-instances-section">
-          <div class="nested-instances-title">ℹ️ Nested instances (edit at component source)</div>
-          <div id="nested-instances-list"></div>
         </div>
       </div>
     </div>
-    
-    <!-- Orphaned Tab -->
-    <div class="tab-panel" id="panel-orphaned">
-      <div class="orphan-section">
-        <div class="orphan-section-header">
-          <span class="orphan-section-icon">⚠️</span>
-          <span class="orphan-section-title">Orphaned Variable Bindings</span>
-        </div>
-        <div class="orphan-section-desc">
-          These bindings reference variables that don't exist in this file. This happens when you copy components from another file or delete variables that were still in use. Select a local variable to replace each orphaned binding.
-        </div>
-        <div id="orphaned-list"></div>
+
+    <!-- Nested Instances Tab -->
+    <div class="tab-panel" id="panel-nested" role="tabpanel" aria-labelledby="tab-nested">
+      <div class="secondary-tab-toolbar">
+        <label class="nested-edit-toggle" title="Unlock eligible nested instance overrides for review">
+          <input type="checkbox" id="nested-edit-toggle">
+          <span>Allow nested override edits</span>
+        </label>
+      </div>
+      <div class="main-content nested-content">
+        <div class="columns-header"><div>Nested Variable</div><div>Owner / Action</div></div>
+        <div class="property-groups nested-edit-locked" id="nested-instances-list"></div>
+      </div>
+    </div>
+
+    <!-- Missing Bindings Tab -->
+    <div class="tab-panel" id="panel-missing" role="tabpanel" aria-labelledby="tab-missing">
+      <div class="main-content missing-content">
+        <div class="columns-header"><div>Missing Binding</div><div>Replace With</div></div>
+        <div class="property-groups" id="orphaned-list"></div>
         <div class="empty-state" id="orphaned-empty" style="padding: 20px;">
-          <div class="empty-state-icon">✨</div>
-          <div class="empty-state-title">No orphaned bindings</div>
+          <div class="empty-state-title">No missing bindings</div>
           <div class="empty-state-desc">All variable bindings in your selection are valid</div>
         </div>
       </div>
     </div>
-    
+
     <div class="footer">
       <div class="footer-left">
-        <button class="icon-button" id="theme-toggle">
-          <span class="btn-tooltip">Toggle theme</span>
-          <svg id="sun-icon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 256 256"><path d="M120,40V16a8,8,0,0,1,16,0V40a8,8,0,0,1-16,0Zm72,88a64,64,0,1,1-64-64A64.07,64.07,0,0,1,192,128Zm-16,0a48,48,0,1,0-48,48A48.05,48.05,0,0,0,176,128ZM58.34,69.66A8,8,0,0,0,69.66,58.34l-16-16A8,8,0,0,0,42.34,53.66Zm0,116.68-16,16a8,8,0,0,0,11.32,11.32l16-16a8,8,0,0,0-11.32-11.32ZM192,72a8,8,0,0,0,5.66-2.34l16-16a8,8,0,0,0-11.32-11.32l-16,16A8,8,0,0,0,192,72Zm5.66,114.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32-11.32ZM48,128a8,8,0,0,0-8-8H16a8,8,0,0,0,0,16H40A8,8,0,0,0,48,128Zm80,80a8,8,0,0,0-8,8v24a8,8,0,0,0,16,0V216A8,8,0,0,0,128,208Zm112-88H216a8,8,0,0,0,0,16h24a8,8,0,0,0,0-16Z"></path></svg>
-          <svg id="moon-icon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 256 256" style="display:none;"><path d="M233.54,142.23a8,8,0,0,0-8-2,88.08,88.08,0,0,1-109.8-109.8,8,8,0,0,0-10-10,104.84,104.84,0,0,0-52.91,37A104,104,0,0,0,136,224a103.09,103.09,0,0,0,62.52-20.88,104.84,104.84,0,0,0,37-52.91A8,8,0,0,0,233.54,142.23ZM188.9,190.34A88,88,0,0,1,65.66,67.11a89,89,0,0,1,31.4-26A106,106,0,0,0,96,56,104.11,104.11,0,0,0,200,160a106,106,0,0,0,14.92-1.06A89,89,0,0,1,188.9,190.34Z"></path></svg>
+        <button class="icon-btn" id="theme-toggle" aria-label="Toggle theme">
+          <span class="tooltip">Toggle theme</span>
+          <svg class="icon-sun" xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 256 256"><path d="M120,40V16a8,8,0,0,1,16,0V40a8,8,0,0,1-16,0Zm72,88a64,64,0,1,1-64-64A64.07,64.07,0,0,1,192,128Zm-16,0a48,48,0,1,0-48,48A48.05,48.05,0,0,0,176,128ZM58.34,69.66A8,8,0,0,0,69.66,58.34l-16-16A8,8,0,0,0,42.34,53.66Zm0,116.68-16,16a8,8,0,0,0,11.32,11.32l16-16a8,8,0,0,0-11.32-11.32ZM192,72a8,8,0,0,0,5.66-2.34l16-16a8,8,0,0,0-11.32-11.32l-16,16A8,8,0,0,0,192,72Zm5.66,114.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32-11.32ZM48,128a8,8,0,0,0-8-8H16a8,8,0,0,0,0,16H40A8,8,0,0,0,48,128Zm80,80a8,8,0,0,0-8,8v24a8,8,0,0,0,16,0V216A8,8,0,0,0,128,208Zm112-88H216a8,8,0,0,0,0,16h24a8,8,0,0,0,0-16Z"></path></svg>
+          <svg class="icon-moon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 256 256" style="display:none;"><path d="M233.54,142.23a8,8,0,0,0-8-2,88.08,88.08,0,0,1-109.8-109.8,8,8,0,0,0-10-10,104.84,104.84,0,0,0-52.91,37A104,104,0,0,0,136,224a103.09,103.09,0,0,0,62.52-20.88,104.84,104.84,0,0,0,37-52.91A8,8,0,0,0,233.54,142.23ZM188.9,190.34A88,88,0,0,1,65.66,67.11a89,89,0,0,1,31.4-26A106,106,0,0,0,96,56,104.11,104.11,0,0,0,200,160a106,106,0,0,0,14.92-1.06A89,89,0,0,1,188.9,190.34Z"></path></svg>
         </button>
-        <button class="icon-button" id="refresh-btn">
-          <span class="btn-tooltip">Refresh variables</span>
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256"><path d="M224,48V96a8,8,0,0,1-8,8H168a8,8,0,0,1,0-16h28.69L182.06,73.37a79.56,79.56,0,0,0-56.13-23.43h-.45A79.52,79.52,0,0,0,69.59,72.71,8,8,0,0,1,58.41,61.27a96,96,0,0,1,135,.42L208,76.29V48a8,8,0,0,1,16,0ZM186.41,183.29a80,80,0,0,1-112.47-.42L59.31,168H88a8,8,0,0,0,0-16H40a8,8,0,0,0-8,8v48a8,8,0,0,0,16,0V179.71l14.63,14.63a95.43,95.43,0,0,0,67.74,28.15h.53a95.36,95.36,0,0,0,67.51-28,8,8,0,1,0-11.42-11.2Z"></path></svg>
+        <button class="icon-btn" id="refresh-btn" aria-label="Refresh variables">
+          <span class="tooltip">Refresh variables</span>
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256"><path d="M222,48V96a6,6,0,0,1-6,6H168a6,6,0,0,1,0-12h33.52L183.47,72a81.51,81.51,0,0,0-57.53-24h-.46A81.5,81.5,0,0,0,68.19,71.28a6,6,0,1,1-8.38-8.58,93.38,93.38,0,0,1,65.67-26.76H126a93.45,93.45,0,0,1,66,27.53l18,18V48a6,6,0,0,1,12,0ZM187.81,184.72a81.5,81.5,0,0,1-57.29,23.34h-.46a81.51,81.51,0,0,1-57.53-24L54.48,166H88a6,6,0,0,0,0-12H40a6,6,0,0,0-6,6v48a6,6,0,0,0,12,0V174.48l18,18.05a93.45,93.45,0,0,0,66,27.53h.52a93.38,93.38,0,0,0,65.67-26.76,6,6,0,1,0-8.38-8.58Z"></path></svg>
+        </button>
+        <button class="icon-btn" id="reset-size-btn" aria-label="Reset window size">
+          <span class="tooltip">Reset window size</span>
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256"><path d="M146,104V64a6,6,0,0,1,12,0V89.51l45.76-45.75a6,6,0,0,1,8.48,8.48L166.48,98H192a6,6,0,0,1,0,12H152A6,6,0,0,1,146,104Zm-42,42H64a6,6,0,0,0,0,12H89.52L43.76,203.76a6,6,0,1,0,8.48,8.48L98,166.48V192a6,6,0,0,0,12,0V152A6,6,0,0,0,104,146Zm62.48,12H192a6,6,0,0,0,0-12H152a6,6,0,0,0-6,6v40a6,6,0,0,0,12,0V166.48l45.76,45.76a6,6,0,0,0,8.48-8.48ZM104,58a6,6,0,0,0-6,6V89.51L52.24,43.76a6,6,0,0,0-8.48,8.48L89.52,98H64a6,6,0,0,0,0,12h40a6,6,0,0,0,6-6V64A6,6,0,0,0,104,58Z"></path></svg>
+        </button>
+        <button class="icon-btn" id="btn-help" aria-label="Help">
+          <span class="tooltip">Help</span>
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256"><path d="M140,180a12,12,0,1,1-12-12A12,12,0,0,1,140,180Zm-12-108c-24.26,0-44,17.94-44,40v4a8,8,0,0,0,16,0v-4c0-13.23,12.56-24,28-24s28,10.77,28,24-12.56,24-28,24a8,8,0,0,0-8,8v8a8,8,0,0,0,16,0v-.72C158.18,148.8,176,134.44,176,112,176,89.94,156.26,72,128,72Zm104,56A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z"></path></svg>
+        </button>
+        <button class="icon-btn" id="btn-about" aria-label="About">
+          <span class="tooltip">About</span>
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256"><path d="M128,26A102,102,0,1,0,230,128,102.12,102.12,0,0,0,128,26Zm0,192a90,90,0,1,1,90-90A90.1,90.1,0,0,1,128,218Zm-8-74V112a8,8,0,0,1,16,0v32a8,8,0,0,1-16,0Zm20,36a12,12,0,1,1-12-12A12,12,0,0,1,140,180ZM116,80a12,12,0,1,1,12,12A12,12,0,0,1,116,80Z"></path></svg>
         </button>
         <span class="footer-stats" id="footer-stats">0 unique variables</span>
       </div>
       <div class="footer-right">
         <div class="undo-redo-group">
-          <button class="icon-button" id="undo-btn" disabled><span class="btn-tooltip">Undo</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256"><path d="M224,128a96,96,0,0,1-96,96H64a8,8,0,0,1,0-16h64a80,80,0,0,0,0-160H51.31l18.35,18.34a8,8,0,1,1-11.32,11.32l-32-32a8,8,0,0,1,0-11.32l32-32A8,8,0,0,1,69.66,13.66L51.31,32H128A96.11,96.11,0,0,1,224,128Z"></path></svg></button>
-          <button class="icon-button" id="redo-btn" disabled><span class="btn-tooltip">Redo</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256"><path d="M32,128A96.11,96.11,0,0,1,128,32h76.69L186.34,13.66a8,8,0,0,1,11.32-11.32l32,32a8,8,0,0,1,0,11.32l-32,32a8,8,0,0,1-11.32-11.32L204.69,48H128a80,80,0,0,0,0,160h64a8,8,0,0,1,0,16H128A96,96,0,0,1,32,128Z"></path></svg></button>
-          <button class="icon-button" id="history-btn"><span class="btn-tooltip">History</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm64-88a8,8,0,0,1-8,8H128a8,8,0,0,1-8-8V72a8,8,0,0,1,16,0v48h48A8,8,0,0,1,192,128Z"></path></svg></button>
+          <button class="icon-btn" id="btn-undo" disabled aria-label="Undo"><span class="tooltip">Undo</span><svg width="16" height="16" viewBox="0 0 256 256" fill="currentColor"><path d="M222,128a94,94,0,0,1-92.74,94H128a93.43,93.43,0,0,1-64.5-25.65,6,6,0,1,1,8.24-8.72A82,82,0,1,0,70,70l-.19.19L39.44,98H72a6,6,0,0,1,0,12H24a6,6,0,0,1-6-6V56a6,6,0,0,1,12,0V90.34L61.63,61.4A94,94,0,0,1,222,128Z"/></svg></button>
+          <button class="icon-btn" id="btn-redo" disabled aria-label="Redo"><span class="tooltip">Redo</span><svg width="16" height="16" viewBox="0 0 256 256" fill="currentColor"><path d="M238,56v48a6,6,0,0,1-6,6H184a6,6,0,0,1,0-12h32.55l-30.38-27.8c-.06-.06-.12-.13-.19-.19a82,82,0,1,0-1.7,117.65,6,6,0,0,1,8.24,8.73A93.46,93.46,0,0,1,128,222h-1.28A94,94,0,1,1,194.37,61.4L226,90.35V56a6,6,0,1,1,12,0Z"/></svg></button>
+          <button class="icon-btn" id="btn-history" aria-label="History"><span class="tooltip tooltip-right">History</span><svg width="16" height="16" viewBox="0 0 256 256" fill="currentColor"><path d="M128,26A102,102,0,1,0,230,128,102.12,102.12,0,0,0,128,26Zm0,192a90,90,0,1,1,90-90A90.1,90.1,0,0,1,128,218Zm62-90a6,6,0,0,1-6,6H128a6,6,0,0,1-6-6V72a6,6,0,0,1,12,0v50h50A6,6,0,0,1,190,128Z"/></svg></button>
         </div>
-        <button class="btn btn-primary" id="apply-changes-btn" disabled>Apply 0 Changes</button>
+        <span class="btn-disabled-wrapper tooltip-trigger" id="apply-changes-wrapper">
+          <button class="btn btn-primary" id="apply-changes-btn" aria-describedby="apply-changes-tooltip" disabled>Apply 0 Changes</button>
+          <span class="tooltip tooltip--warning tooltip-right" id="apply-changes-tooltip">Preview matching changes first.</span>
+        </span>
       </div>
     </div>
-    
+
     <div class="history-panel" id="history-panel">
       <div class="history-panel-header">
         <span class="history-panel-title">History</span>
         <span class="history-panel-warning">Clears when plugin closes</span>
-        <button class="history-panel-close" id="history-close">✕</button>
+        <button class="history-panel-close" id="history-close">&times;</button>
       </div>
       <div class="history-panel-content" id="history-content"><div class="history-empty">No changes yet</div></div>
     </div>
   </div>
-  
-  <div class="dialog-overlay hidden" id="unsaved-dialog">
+
+  <div id="info-backdrop" class="help-backdrop hidden">
+    <div class="help-modal" id="info-modal" role="dialog" aria-modal="true" aria-labelledby="info-modal-title" tabindex="-1">
+      <div class="help-modal-header">
+        <span class="help-modal-title" id="info-modal-title">Help</span>
+        <button class="dialog-close-btn" id="btn-info-close" aria-label="Close dialog">
+          <svg width="12" height="12" viewBox="0 0 256 256" fill="currentColor"><path d="M204.24,195.76a6,6,0,1,1-8.48,8.48L128,136.49,60.24,204.24a6,6,0,0,1-8.48-8.48L119.51,128,51.76,60.24a6,6,0,0,1,8.48-8.48L128,119.51l67.76-67.75a6,6,0,0,1,8.48,8.48L136.49,128Z"></path></svg>
+        </button>
+      </div>
+      <div class="help-modal-body" id="help-modal-body">
+        <section class="help-section">
+          <h3 class="help-section-title">What this plugin does</h3>
+          <p class="help-para">Variable Remapper swaps token families across variables already bound to the current Figma selection. It previews replacement paths and applies only the bindings that resolve to existing local variables.</p>
+          <p class="help-para">Example: <code>button/brand/filled/surface/enabled</code> becomes <code>button/neutral/filled/surface/enabled</code> when you replace <code>brand</code> with <code>neutral</code>.</p>
+        </section>
+        <section class="help-section">
+          <h3 class="help-section-title">How to use it</h3>
+          <ol class="help-steps">
+            <li><strong>Select layers or components in Figma.</strong> The plugin automatically scans the current selection and groups direct bindings by property type.</li>
+            <li><strong>Choose the bindings to include.</strong> Use group checkboxes, Select All controls, and Expand All or Collapse All to manage larger selections.</li>
+            <li><strong>Enter Find and Replace text.</strong> Use this like search and replace in an editor; Find highlights matches and Preview checks whether replacement variables exist.</li>
+            <li><strong>Preview first.</strong> Review ready, unchanged, and missing replacements before applying changes.</li>
+            <li><strong>Apply changes.</strong> Undo, redo, and History are available for the current plugin session.</li>
+          </ol>
+        </section>
+        <section class="help-section">
+          <h3 class="help-section-title">Common scenarios</h3>
+          <ul class="help-steps">
+            <li>Creating button variants, for example Brand to Neutral.</li>
+            <li>Forking card components with different color schemes.</li>
+            <li>Bulk-updating components after token restructuring.</li>
+            <li>Migrating bindings between collections, such as primitives to semantic tokens.</li>
+          </ul>
+        </section>
+        <section class="help-section">
+          <h3 class="help-section-title">Understanding results</h3>
+          <div class="help-term">
+            <div class="help-term-name">Ready</div>
+            <div class="help-term-def">A matching target variable exists and the binding can be remapped.</div>
+          </div>
+          <div class="help-term">
+            <div class="help-term-name">Missing</div>
+            <div class="help-term-def">The replacement path was generated, but no matching variable exists in the selected replacement scope.</div>
+          </div>
+          <div class="help-term">
+            <div class="help-term-name">Replacement scope</div>
+            <div class="help-term-def">Same collection only is safest. Choose another collection when migrating bindings between token layers.</div>
+          </div>
+          <div class="help-term">
+            <div class="help-term-name">Missing bindings</div>
+            <div class="help-term-def">The binding points to a variable ID that no longer exists locally. Use the Missing bindings tab to replace it with a local variable of the same compatible type.</div>
+          </div>
+        </section>
+      </div>
+      <div class="help-modal-body hidden" id="about-modal-body">
+        <section class="help-section">
+          <h3 class="help-section-title">About</h3>
+          <p class="help-para">Variable Remapper bulk-remaps Figma variable bindings by token path and repairs missing bindings copied from other files or left behind after variable deletion.</p>
+        </section>
+        <section class="help-section">
+          <div class="help-term">
+            <div class="help-term-name">Version</div>
+            <div class="help-term-def">1.0.0</div>
+          </div>
+          <div class="help-term">
+            <div class="help-term-name">Scope</div>
+            <div class="help-term-def">Works on the current selection and local variables in the current Figma file. It does not create missing target variables.</div>
+          </div>
+          <div class="help-term">
+            <div class="help-term-name">Network</div>
+            <div class="help-term-def">No external network access is requested by the plugin manifest.</div>
+          </div>
+          <div class="help-term">
+            <div class="help-term-name">History</div>
+            <div class="help-term-def">Undo, redo, and history are available during the current plugin session and clear when the plugin closes.</div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div class="dialog-overlay hidden" id="unsaved-dialog" role="dialog" aria-modal="true" aria-labelledby="unsaved-dialog-title">
     <div class="dialog-box">
-      <div class="dialog-title">Unsaved Changes</div>
+      <div class="dialog-title" id="unsaved-dialog-title">Unsaved Changes</div>
       <div class="dialog-message">You have unsaved remapping changes. Selecting a new element will discard them.</div>
       <div class="dialog-actions"><button class="btn" id="dialog-stay">Stay</button><button class="btn btn-primary" id="dialog-proceed">Proceed</button></div>
     </div>
@@ -630,41 +1511,157 @@
   <!-- Global tooltip element -->
   <div id="global-tooltip"></div>
 
+  <!-- Toast element -->
+  <div class="toast" id="toast"></div>
+
   <script>
     var currentBindings = [], orphanedBindings = [], selectedBindingKeys = new Set(), previewResults = new Map();
     var nestedInstances = [], localCollections = [], allLocalVariables = {};
     var hasUnsavedChanges = false, currentTheme = 'light', historyData = [], historyIndex = -1;
     var activeOrphanPicker = null;
-    var elementNavIndex = new Map(); // Track current index for each binding's element navigation
-    var bindingNodeInfo = new Map(); // Store node info (name, type) for each binding
-    var expandedGroups = new Set(); // Track which accordion groups are expanded (default: all collapsed)
-    var statusNavIndex = { found: -1, notFound: -1 }; // Track stepper position for found/not-found items
-    var statusBindingKeys = { found: [], notFound: [] }; // Cache of binding keys by status
+    var elementNavIndex = new Map();
+    var bindingNodeInfo = new Map();
+    var expandedGroups = new Set();
+    var expandedMissingGroups = new Set();
+    var expandedNestedInstances = new Set();
+    var statusNavIndex = { found: -1, notFound: -1 };
+    var statusBindingKeys = { found: [], notFound: [] };
+    var toastTimer = null;
+    var selectionLocked = false;
+    var scanSummary = { totalNodes: 0, bindings: 0, nested: 0, orphaned: 0 };
+    var selectionInfo = { name: 'No Figma selection', type: 'NONE', count: 0, breadcrumb: 'Select a layer, component, variant, or instance in Figma.' };
+    var previewFilter = 'all';
+    var nestedOverrideEditsEnabled = false;
+    var findMatchKeys = [];
+    var findMatchIndex = -1;
 
     var propertyTypeLabels = { fill: 'Fill Colors', stroke: 'Stroke Colors', effect: 'Effect Colors', text: 'Text Colors', spacing: 'Spacing', cornerRadius: 'Corner Radius', typography: 'Typography', other: 'Other' };
     var propertyTypeOrder = ['fill', 'stroke', 'effect', 'text', 'spacing', 'cornerRadius', 'typography', 'other'];
 
-window.selectNodes = function(nodeIdString) {
+    window.selectNodes = function(nodeIdString, lockSelection) {
+      if (lockSelection) ensureSelectionLock('Selection lock enabled for this scan. Unlock to follow Figma selection again.');
       var nodeIds = nodeIdString.split(',');
       parent.postMessage({ pluginMessage: { type: 'select-nodes', nodeIds: nodeIds } }, '*');
     };
 
     function init() {
       document.getElementById('apply-find-replace-btn').addEventListener('click', applyFindReplace);
-      document.getElementById('find-input').addEventListener('keyup', function(e) { if (e.key === 'Enter') applyFindReplace(); });
-      document.getElementById('replace-input').addEventListener('keyup', function(e) { if (e.key === 'Enter') applyFindReplace(); });
+      document.getElementById('find-input').addEventListener('input', handleFindInput);
+      document.getElementById('find-input').addEventListener('keydown', handleFindKeydown);
+      document.getElementById('find-prev-btn').addEventListener('click', function() { navigateFindMatch(-1); });
+      document.getElementById('find-next-btn').addEventListener('click', function() { navigateFindMatch(1); });
+      document.getElementById('replace-input').addEventListener('input', clearPreviewState);
+      document.getElementById('whole-segment-checkbox').addEventListener('change', function() { clearPreviewState(); handleFindInput(); });
+      document.getElementById('case-sensitive-checkbox').addEventListener('change', function() { clearPreviewState(); handleFindInput(); });
+      document.getElementById('show-matches-only-checkbox').addEventListener('change', function() { renderBindings(); updatePreviewStatus(); });
+      document.getElementById('target-collection-select').addEventListener('change', clearPreviewState);
+      document.getElementById('selection-lock-toggle').addEventListener('click', function() { setSelectionLocked(!selectionLocked); });
+      document.getElementById('nested-edit-toggle').addEventListener('change', function(e) {
+        nestedOverrideEditsEnabled = e.target.checked;
+        renderNestedInstances();
+        if (nestedOverrideEditsEnabled) showToast('Nested override edits unlocked for eligible rows. Source-owned bindings stay locked.', 'warning');
+      });
+      document.getElementById('preview-filter-row').addEventListener('click', function(e) {
+        var btn = e.target.closest('[data-preview-filter]');
+        if (!btn) return;
+        setPreviewFilter(btn.getAttribute('data-preview-filter') || 'all');
+      });
       document.getElementById('apply-changes-btn').addEventListener('click', applyChanges);
       document.getElementById('theme-toggle').addEventListener('click', toggleTheme);
       document.getElementById('refresh-btn').addEventListener('click', refreshVariables);
-      document.getElementById('undo-btn').addEventListener('click', function() { parent.postMessage({ pluginMessage: { type: 'undo' } }, '*'); });
-      document.getElementById('redo-btn').addEventListener('click', function() { parent.postMessage({ pluginMessage: { type: 'redo' } }, '*'); });
-      document.getElementById('history-btn').addEventListener('click', function() { document.getElementById('history-panel').classList.toggle('visible'); });
+      document.getElementById('reset-size-btn').addEventListener('click', resetSize);
+      document.getElementById('btn-undo').addEventListener('click', function() { parent.postMessage({ pluginMessage: { type: 'undo' } }, '*'); });
+      document.getElementById('btn-redo').addEventListener('click', function() { parent.postMessage({ pluginMessage: { type: 'redo' } }, '*'); });
+      document.getElementById('btn-history').addEventListener('click', function() { document.getElementById('history-panel').classList.toggle('visible'); });
       document.getElementById('history-close').addEventListener('click', function() { document.getElementById('history-panel').classList.remove('visible'); });
       document.getElementById('dialog-stay').addEventListener('click', function() { document.getElementById('unsaved-dialog').classList.add('hidden'); });
       document.getElementById('dialog-proceed').addEventListener('click', function() { document.getElementById('unsaved-dialog').classList.add('hidden'); hasUnsavedChanges = false; previewResults.clear(); parent.postMessage({ pluginMessage: { type: 'scan-selection' } }, '*'); });
       document.addEventListener('click', function(e) { if (activeOrphanPicker !== null && !e.target.closest('.variable-picker')) closeAllPickers(); });
       setupResizeHandle();
       setupGlobalTooltip();
+      initTooltipManager();
+      setupInfoDialog();
+      updateSelectionStatus();
+      updateFindMatchStatus();
+      requestScanSelection();
+    }
+
+    function requestScanSelection() {
+      clearPreviewState();
+      parent.postMessage({ pluginMessage: { type: 'scan-selection' } }, '*');
+    }
+
+    function setSelectionLocked(locked) {
+      selectionLocked = Boolean(locked);
+      var toggle = document.getElementById('selection-lock-toggle');
+      var label = document.getElementById('selection-lock-label');
+      if (toggle) {
+        toggle.setAttribute('aria-pressed', selectionLocked ? 'true' : 'false');
+        toggle.title = selectionLocked ? 'Unlock to follow Figma selection changes again' : 'Keep this scope while selecting bound nodes in Figma';
+      }
+      if (label) label.textContent = selectionLocked ? 'Locked' : 'Lock';
+      updateSelectionStatus();
+    }
+
+    function ensureSelectionLock(message) {
+      if (!selectionLocked) {
+        setSelectionLocked(true);
+        showToast(message || 'Selection lock enabled for this scan', 'warning');
+      }
+    }
+
+    function updateSelectionStatus() {
+      var title = document.getElementById('selection-title');
+      var icon = document.getElementById('scope-icon');
+      var lockIcon = document.querySelector('.scope-lock-icon');
+      if (!title || !icon) return;
+      var type = (selectionInfo.type || 'NONE').toLowerCase().replace(/_/g, '-');
+      title.textContent = selectionInfo.name || 'No Figma selection';
+      title.classList.toggle('no-selection', !selectionInfo.count);
+      icon.className = 'scope-icon ' + type;
+      icon.innerHTML = getScopeIcon(selectionInfo.type);
+      if (lockIcon) lockIcon.innerHTML = getLockIcon(selectionLocked);
+    }
+
+    function getScopeIcon(type) {
+      if (type === 'COMPONENT_SET') {
+        return '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5 1.5 7.5 4 5 6.5 2.5 4 5 1.5Zm6 0L13.5 4 11 6.5 8.5 4 11 1.5ZM5 9.5 7.5 12 5 14.5 2.5 12 5 9.5Zm6 0 2.5 2.5L11 14.5 8.5 12 11 9.5Z"/></svg>';
+      }
+      if (type === 'COMPONENT') {
+        return '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.25 14.75 8 8 14.75 1.25 8 8 1.25Zm0 2.25L3.5 8 8 12.5 12.5 8 8 3.5Z"/></svg>';
+      }
+      if (type === 'INSTANCE') {
+        return '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.5" d="M8 1.75 14.25 8 8 14.25 1.75 8 8 1.75Z"/></svg>';
+      }
+      if (type === 'FRAME' || type === 'SECTION') {
+        return '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 2h3v1.5H4.5V6H3V2Zm7 0h3v4h-1.5V3.5H10V2ZM3 10h1.5v2.5H6V14H3v-4Zm8.5 0H13v4h-3v-1.5h1.5V10Z"/></svg>';
+      }
+      if (type === 'TEXT') {
+        return '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 3h10v2H9v8H7V5H3V3Z"/></svg>';
+      }
+      if (type === 'MIXED') {
+        return '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3.5 8a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0Zm3 0a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0Zm3 0a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0Z"/></svg>';
+      }
+      return '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 3h10v10H3V3Zm1.5 1.5v7h7v-7h-7Z"/></svg>';
+    }
+
+    function getLockIcon(locked) {
+      if (locked) {
+        return '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5 7V5a3 3 0 0 1 6 0v2h.5A1.5 1.5 0 0 1 13 8.5v4A1.5 1.5 0 0 1 11.5 14h-7A1.5 1.5 0 0 1 3 12.5v-4A1.5 1.5 0 0 1 4.5 7H5Zm1.25 0h3.5V5a1.75 1.75 0 0 0-3.5 0v2Z"/></svg>';
+      }
+      return '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M6.25 7h5.25A1.5 1.5 0 0 1 13 8.5v4A1.5 1.5 0 0 1 11.5 14h-7A1.5 1.5 0 0 1 3 12.5v-4A1.5 1.5 0 0 1 4.5 7H5V5a3 3 0 0 1 5.4-1.8l-.9.9A1.75 1.75 0 0 0 6.25 5v2Z"/></svg>';
+    }
+
+    function clearPreviewState() {
+      if (previewResults.size === 0 && !hasUnsavedChanges) return;
+      previewResults.clear();
+      hasUnsavedChanges = false;
+      statusNavIndex = { found: -1, notFound: -1 };
+      statusBindingKeys = { found: [], notFound: [] };
+      previewFilter = 'all';
+      renderBindings();
+      updateFooter();
+      updatePreviewStatus();
     }
 
     function setupGlobalTooltip() {
@@ -689,126 +1686,367 @@ window.selectNodes = function(nodeIdString) {
     function positionTooltip(target, tooltip) {
       var rect = target.getBoundingClientRect();
       var tooltipRect = tooltip.getBoundingClientRect();
-
-      // Position above the element by default
       var top = rect.top - tooltipRect.height - 8;
       var left = rect.left + (rect.width / 2) - (tooltipRect.width / 2);
-
-      // If tooltip would go above viewport, position below
-      if (top < 4) {
-        top = rect.bottom + 8;
-      }
-
-      // Keep within horizontal bounds
-      if (left < 4) {
-        left = 4;
-      } else if (left + tooltipRect.width > window.innerWidth - 4) {
-        left = window.innerWidth - tooltipRect.width - 4;
-      }
-
+      if (top < 4) { top = rect.bottom + 8; }
+      if (left < 4) { left = 4; } else if (left + tooltipRect.width > window.innerWidth - 4) { left = window.innerWidth - tooltipRect.width - 4; }
       tooltip.style.top = top + 'px';
       tooltip.style.left = left + 'px';
     }
 
+    function initTooltipManager() {
+      document.querySelectorAll('.icon-btn').forEach(function(btn) {
+        btn.addEventListener('mouseenter', function() {
+          var tip = btn.querySelector('.tooltip');
+          if (!tip) return;
+          tip.classList.remove('tooltip-bottom', 'tooltip-left', 'tooltip-right');
+          var rect = btn.getBoundingClientRect();
+          var tipRect = tip.getBoundingClientRect();
+          if (rect.top < tipRect.height + 12) tip.classList.add('tooltip-bottom');
+          var centerX = rect.left + rect.width / 2;
+          var halfTip = tipRect.width / 2;
+          if (centerX - halfTip < 4) tip.classList.add('tooltip-left');
+          else if (centerX + halfTip > window.innerWidth - 4) tip.classList.add('tooltip-right');
+        });
+      });
+    }
+
     function setupResizeHandle() {
       var corner = document.getElementById('resize-corner');
+      var MIN_RESIZE_WIDTH = 900;
+      var MIN_RESIZE_HEIGHT = 600;
+      var RESIZE_DRAG_THRESHOLD = 2;
+      var isResizing = false;
+      var activeResizePointerId = null;
+      var startX = 0;
+      var startY = 0;
+      var startW = 0;
+      var startH = 0;
+      var hasResizeDrag = false;
+      var queuedResizeFrame = null;
+      var queuedResizeSize = null;
+      var lastResizeSize = null;
+
+      function clampResizeSize(w, h) {
+        return {
+          w: Math.round(Math.max(MIN_RESIZE_WIDTH, w)),
+          h: Math.round(Math.max(MIN_RESIZE_HEIGHT, h))
+        };
+      }
+
+      function postResizeSize(size) {
+        parent.postMessage({ pluginMessage: { type: 'resize', size: size } }, '*');
+      }
+
+      function queueResize(size) {
+        lastResizeSize = size;
+        queuedResizeSize = size;
+        if (queuedResizeFrame !== null) return;
+
+        queuedResizeFrame = requestAnimationFrame(function() {
+          queuedResizeFrame = null;
+          if (!queuedResizeSize) return;
+          var nextSize = queuedResizeSize;
+          queuedResizeSize = null;
+          postResizeSize(nextSize);
+        });
+      }
+
+      function endResize(shouldPersist) {
+        if (shouldPersist === undefined) shouldPersist = true;
+        if (!isResizing) return;
+
+        if (queuedResizeFrame !== null) {
+          cancelAnimationFrame(queuedResizeFrame);
+          queuedResizeFrame = null;
+          queuedResizeSize = null;
+        }
+
+        if (hasResizeDrag && lastResizeSize) {
+          postResizeSize(lastResizeSize);
+          if (shouldPersist) {
+            parent.postMessage({ pluginMessage: { type: 'persist-size' } }, '*');
+          }
+        }
+
+        var pointerIdToRelease = activeResizePointerId;
+        isResizing = false;
+        activeResizePointerId = null;
+        hasResizeDrag = false;
+        lastResizeSize = null;
+
+        if (
+          pointerIdToRelease !== null &&
+          corner.hasPointerCapture &&
+          corner.hasPointerCapture(pointerIdToRelease)
+        ) {
+          try {
+            corner.releasePointerCapture(pointerIdToRelease);
+          } catch (_) {}
+        }
+      }
+
       corner.addEventListener('pointerdown', function(e) {
-        corner.onpointermove = function(ev) { parent.postMessage({ pluginMessage: { type: 'resize', size: { w: Math.max(500, Math.floor(ev.clientX + 5)), h: Math.max(400, Math.floor(ev.clientY + 5)) } } }, '*'); };
-        corner.setPointerCapture(e.pointerId);
+        if (e.button !== 0) return;
+        isResizing = true;
+        activeResizePointerId = e.pointerId;
+        hasResizeDrag = false;
+        lastResizeSize = null;
+        startX = e.screenX; startY = e.screenY;
+        startW = window.innerWidth; startH = window.innerHeight;
+        try {
+          corner.setPointerCapture(e.pointerId);
+        } catch (_) {}
+        e.preventDefault();
+        e.stopPropagation();
       });
-      corner.addEventListener('pointerup', function(e) { corner.onpointermove = null; corner.releasePointerCapture(e.pointerId); });
+
+      function handleResizeMove(e) {
+        if (!isResizing || e.pointerId !== activeResizePointerId) return;
+        if ((e.buttons & 1) !== 1) {
+          endResize(true);
+          return;
+        }
+
+        var dx = e.screenX - startX;
+        var dy = e.screenY - startY;
+        if (!hasResizeDrag && Math.abs(dx) < RESIZE_DRAG_THRESHOLD && Math.abs(dy) < RESIZE_DRAG_THRESHOLD) {
+          return;
+        }
+
+        hasResizeDrag = true;
+        queueResize(clampResizeSize(startW + dx, startH + dy));
+        e.preventDefault();
+        e.stopPropagation();
+      }
+
+      function handleResizeEnd(e) {
+        if (e.pointerId !== activeResizePointerId) return;
+        endResize(true);
+        e.preventDefault();
+        e.stopPropagation();
+      }
+
+      corner.addEventListener('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      document.addEventListener('pointermove', handleResizeMove, true);
+      document.addEventListener('pointerup', handleResizeEnd, true);
+      window.addEventListener('pointerup', handleResizeEnd, true);
+      document.addEventListener('mouseup', function() { endResize(true); }, true);
+      window.addEventListener('blur', function() { endResize(true); });
+    }
+
+    function resetSize() {
+      parent.postMessage({ pluginMessage: { type: 'resize', size: { w: 1280, h: 720 } } }, '*');
+      parent.postMessage({ pluginMessage: { type: 'persist-size' } }, '*');
     }
 
     function toggleTheme() {
       currentTheme = currentTheme === 'light' ? 'dark' : 'light';
-      document.documentElement.setAttribute('data-theme', currentTheme);
-      document.getElementById('sun-icon').style.display = currentTheme === 'dark' ? 'none' : 'block';
-      document.getElementById('moon-icon').style.display = currentTheme === 'dark' ? 'block' : 'none';
+      applyTheme(currentTheme);
+      parent.postMessage({ pluginMessage: { type: 'set-theme', theme: currentTheme } }, '*');
+    }
+
+    function applyTheme(theme) {
+      currentTheme = theme;
+      document.documentElement.setAttribute('data-theme', theme);
+      document.querySelectorAll('.icon-sun').forEach(function(el) { el.style.display = theme === 'dark' ? 'none' : 'block'; });
+      document.querySelectorAll('.icon-moon').forEach(function(el) { el.style.display = theme === 'dark' ? 'block' : 'none'; });
+    }
+
+    function showToast(message, type) {
+      var toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.className = 'toast' + (type ? ' toast-' + type : '');
+      if (toastTimer) clearTimeout(toastTimer);
+      void toast.offsetWidth;
+      toast.classList.add('visible');
+      toastTimer = setTimeout(function() { toast.classList.remove('visible'); }, 3000);
     }
 
     function refreshVariables() {
-      // Clear navigation state
       elementNavIndex.clear();
       bindingNodeInfo.clear();
       parent.postMessage({ pluginMessage: { type: 'refresh' } }, '*');
     }
 
     window.switchTab = function(tab) {
-      document.querySelectorAll('.tab').forEach(function(t) { t.classList.remove('active'); });
+      document.querySelectorAll('.tab').forEach(function(t) { t.classList.remove('active'); t.setAttribute('aria-selected', 'false'); });
       document.querySelectorAll('.tab-panel').forEach(function(p) { p.classList.remove('active'); });
       document.getElementById('tab-' + tab).classList.add('active');
+      document.getElementById('tab-' + tab).setAttribute('aria-selected', 'true');
       document.getElementById('panel-' + tab).classList.add('active');
     };
+
+    function setupInfoDialog() {
+      var infoBackdrop = document.getElementById('info-backdrop');
+      var infoModal = document.getElementById('info-modal');
+      var infoTitle = document.getElementById('info-modal-title');
+      var helpBody = document.getElementById('help-modal-body');
+      var aboutBody = document.getElementById('about-modal-body');
+      var closeBtn = document.getElementById('btn-info-close');
+      var lastDialogTrigger = null;
+
+      function focusableControls() {
+        return Array.prototype.slice.call(infoModal.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'))
+          .filter(function(el) { return !el.disabled && el.offsetParent !== null; });
+      }
+
+      function openInfoDialog(kind, trigger) {
+        var isAbout = kind === 'about';
+        lastDialogTrigger = trigger || document.activeElement;
+        infoTitle.textContent = isAbout ? 'About' : 'Help';
+        helpBody.classList.toggle('hidden', isAbout);
+        aboutBody.classList.toggle('hidden', !isAbout);
+        infoBackdrop.classList.remove('hidden');
+        infoModal.focus();
+      }
+
+      function closeInfoDialog() {
+        infoBackdrop.classList.add('hidden');
+        if (lastDialogTrigger && typeof lastDialogTrigger.focus === 'function') {
+          lastDialogTrigger.focus();
+        }
+        lastDialogTrigger = null;
+      }
+
+      document.getElementById('btn-help').addEventListener('click', function(e) { openInfoDialog('help', e.currentTarget); });
+      document.getElementById('btn-about').addEventListener('click', function(e) { openInfoDialog('about', e.currentTarget); });
+      closeBtn.addEventListener('click', closeInfoDialog);
+      infoBackdrop.addEventListener('click', function(e) {
+        if (!infoModal.contains(e.target)) closeInfoDialog();
+      });
+
+      document.addEventListener('keydown', function(e) {
+        if (infoBackdrop.classList.contains('hidden')) return;
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeInfoDialog();
+          return;
+        }
+        if (e.key !== 'Tab') return;
+
+        var controls = focusableControls();
+        if (controls.length === 0) {
+          e.preventDefault();
+          infoModal.focus();
+          return;
+        }
+        var first = controls[0];
+        var last = controls[controls.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }, true);
+    }
 
     window.onmessage = function(event) {
       var msg = event.data.pluginMessage;
       if (!msg) return;
       switch (msg.type) {
         case 'scan-complete': handleScanComplete(msg.result); break;
-        case 'selection-changed': if (hasUnsavedChanges) document.getElementById('unsaved-dialog').classList.remove('hidden'); else parent.postMessage({ pluginMessage: { type: 'scan-selection' } }, '*'); break;
+        case 'selection-changed':
+          if (selectionLocked) {
+            updateSelectionStatus();
+          } else if (hasUnsavedChanges) {
+            document.getElementById('unsaved-dialog').classList.remove('hidden');
+          } else {
+            parent.postMessage({ pluginMessage: { type: 'scan-selection' } }, '*');
+          }
+          break;
         case 'preview-result': handlePreviewResult(msg.previews); break;
-        case 'apply-complete': case 'orphan-remap-complete': hasUnsavedChanges = false; previewResults.clear(); document.getElementById('find-input').value = ''; document.getElementById('replace-input').value = ''; updatePreviewStatus(); break;
-        case 'history-update': historyData = msg.history; historyIndex = msg.historyIndex; document.getElementById('undo-btn').disabled = msg.historyIndex < 0; document.getElementById('redo-btn').disabled = msg.historyIndex >= msg.history.length - 1; renderHistory(); break;
+        case 'apply-complete':
+          hasUnsavedChanges = false;
+          previewResults.clear();
+          document.getElementById('find-input').value = '';
+          document.getElementById('replace-input').value = '';
+          findMatchKeys = [];
+          findMatchIndex = -1;
+          previewFilter = 'all';
+          renderBindings();
+          updateFooter();
+          updatePreviewStatus();
+          updateFindMatchStatus();
+          showToast('Changes applied successfully', 'success');
+          break;
+        case 'orphan-remap-complete': hasUnsavedChanges = false; previewResults.clear(); updatePreviewStatus(); showToast('Missing binding repaired successfully', 'success'); break;
+        case 'history-update': historyData = msg.history; historyIndex = msg.historyIndex; document.getElementById('btn-undo').disabled = msg.historyIndex < 0; document.getElementById('btn-redo').disabled = msg.historyIndex >= msg.history.length - 1; renderHistory(); break;
         case 'all-local-variables': allLocalVariables = msg.variablesByCollection; localCollections = msg.collections; break;
+        case 'theme-loaded': if (msg.theme) applyTheme(msg.theme); break;
+        case 'show-toast': showToast(msg.message, msg.toastType || 'success'); break;
+        case 'error': showToast(msg.message || 'An error occurred', 'error'); break;
         case 'node-info':
           bindingNodeInfo.set(msg.bindingKey, msg.nodeInfo);
-          // Select first element and re-render
           var binding = currentBindings.find(function(b) { return getBindingKey(b) === msg.bindingKey; });
-          if (binding && binding.nodeIds.length > 0) {
-            selectNodes(binding.nodeIds[0]);
-          }
+          if (binding && binding.nodeIds.length > 0) { selectNodes(binding.nodeIds[0], true); }
           renderBindings();
           break;
       }
     };
 
     function handleScanComplete(result) {
-      // Clear previous state first
       currentBindings = result.bindings || [];
       orphanedBindings = result.orphanedBindings || [];
       nestedInstances = result.nestedInstances || [];
       localCollections = result.localCollections || [];
+      selectionInfo = result.selectionInfo || { name: 'No Figma selection', type: 'NONE', count: 0, breadcrumb: 'Select a layer, component, variant, or instance in Figma.' };
       selectedBindingKeys.clear();
       previewResults.clear();
       hasUnsavedChanges = false;
+      elementNavIndex.clear();
+      bindingNodeInfo.clear();
+      previewFilter = 'all';
+      expandedNestedInstances.clear();
+      scanSummary = {
+        totalNodes: result.totalNodes || 0,
+        bindings: currentBindings.length,
+        nested: nestedInstances.length,
+        orphaned: orphanedBindings.length
+      };
 
       currentBindings.forEach(function(b) { selectedBindingKeys.add(getBindingKey(b)); });
+      expandedGroups.clear();
+      expandedMissingGroups.clear();
+      currentBindings.forEach(function(b) { expandedGroups.add(b.propertyType); });
+      orphanedBindings.forEach(function(b) { expandedMissingGroups.add(b.propertyType); });
+      nestedInstances.forEach(function(ni) { expandedNestedInstances.add(ni.nodeId); });
 
-      // Update tab badges
       document.getElementById('tab-badge-variables').textContent = currentBindings.length;
-      document.getElementById('tab-badge-orphaned').textContent = orphanedBindings.length;
+      document.getElementById('tab-badge-nested').textContent = nestedInstances.length;
+      document.getElementById('tab-badge-missing').textContent = orphanedBindings.length;
 
-      // Update target collection dropdown
       updateTargetCollectionDropdown();
 
-      // Request local variables if we have orphans
       if (orphanedBindings.length > 0) {
         parent.postMessage({ pluginMessage: { type: 'get-all-local-variables' } }, '*');
       } else {
-        // Clear local variables if no orphans
         allLocalVariables = {};
       }
 
-      // Render everything
       renderBindings();
       renderOrphanedBindings();
       renderNestedInstances();
       updateFooter();
       updatePreviewStatus();
-      console.log('[Remapper] Scan complete:', currentBindings.length, 'bindings,', orphanedBindings.length, 'orphaned,', selectedBindingKeys.size, 'selected');
+      updateSelectionStatus();
     }
 
     function updateTargetCollectionDropdown() {
       var select = document.getElementById('target-collection-select');
       var currentValue = select.value;
-      select.innerHTML = '<option value="same">Same collection</option>';
+      select.innerHTML = '<option value="same">Same collection only</option>';
       localCollections.forEach(function(collection) {
         var option = document.createElement('option');
         option.value = collection.id;
         option.textContent = collection.name;
         select.appendChild(option);
       });
-      // Restore selection if it still exists
       if (currentValue && Array.from(select.options).some(function(opt) { return opt.value === currentValue; })) {
         select.value = currentValue;
       }
@@ -821,7 +2059,108 @@ window.selectNodes = function(nodeIdString) {
       renderBindings();
       updateFooter();
       updatePreviewStatus();
-      console.log('[Remapper] Preview result:', previewResults.size, 'previews, hasUnsaved:', hasUnsavedChanges);
+    }
+
+    function getFindQuery() {
+      var input = document.getElementById('find-input');
+      return input ? input.value.trim() : '';
+    }
+
+    function getFindMatchRange(name) {
+      var query = getFindQuery();
+      if (!query) return null;
+      var caseSensitive = document.getElementById('case-sensitive-checkbox').checked;
+      var wholeSegment = document.getElementById('whole-segment-checkbox').checked;
+      var source = String(name || '');
+      var haystack = caseSensitive ? source : source.toLowerCase();
+      var needle = caseSensitive ? query : query.toLowerCase();
+
+      if (wholeSegment) {
+        var start = 0;
+        var segments = source.split('/');
+        for (var i = 0; i < segments.length; i++) {
+          var segment = segments[i];
+          var comparable = caseSensitive ? segment : segment.toLowerCase();
+          if (comparable === needle) return { start: start, end: start + segment.length };
+          start += segment.length + 1;
+        }
+        return null;
+      }
+
+      var index = haystack.indexOf(needle);
+      return index === -1 ? null : { start: index, end: index + query.length };
+    }
+
+    function syncFindMatches(preferredKey) {
+      var previousKey = preferredKey || findMatchKeys[findMatchIndex] || null;
+      findMatchKeys = [];
+      currentBindings.forEach(function(binding) {
+        if (getFindMatchRange(binding.variableName)) findMatchKeys.push(getBindingKey(binding));
+      });
+      if (findMatchKeys.length === 0) {
+        findMatchIndex = -1;
+      } else if (previousKey && findMatchKeys.indexOf(previousKey) !== -1) {
+        findMatchIndex = findMatchKeys.indexOf(previousKey);
+      } else if (findMatchIndex < 0 || findMatchIndex >= findMatchKeys.length) {
+        findMatchIndex = 0;
+      }
+      updateFindMatchStatus();
+    }
+
+    function updateFindMatchStatus() {
+      var status = document.getElementById('find-match-status');
+      var prevBtn = document.getElementById('find-prev-btn');
+      var nextBtn = document.getElementById('find-next-btn');
+      if (!status) return;
+      var query = getFindQuery();
+      status.classList.remove('has-matches', 'no-matches');
+      var canNavigate = !!query && findMatchKeys.length > 0;
+      if (prevBtn) prevBtn.disabled = !canNavigate;
+      if (nextBtn) nextBtn.disabled = !canNavigate;
+      if (!query) {
+        status.textContent = 'Highlights matching token path parts.';
+      } else if (findMatchKeys.length === 0) {
+        status.textContent = 'No matches in scanned bindings.';
+        status.classList.add('no-matches');
+      } else {
+        status.textContent = (findMatchIndex + 1) + ' / ' + findMatchKeys.length + ' matches';
+        status.classList.add('has-matches');
+      }
+    }
+
+    function renderHighlightedVariableName(name, key) {
+      var range = getFindMatchRange(name);
+      if (!range) return escapeHtml(name);
+      var active = key && key === findMatchKeys[findMatchIndex];
+      var cls = active ? 'search-highlight search-highlight-current' : 'search-highlight';
+      return escapeHtml(name.slice(0, range.start)) +
+        '<span class="' + cls + '">' + escapeHtml(name.slice(range.start, range.end)) + '</span>' +
+        escapeHtml(name.slice(range.end));
+    }
+
+    function handleFindInput() {
+      clearPreviewState();
+      syncFindMatches();
+      renderBindings();
+      updatePreviewStatus();
+    }
+
+    function handleFindKeydown(event) {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      navigateFindMatch(event.shiftKey ? -1 : 1);
+    }
+
+    function navigateFindMatch(direction) {
+      syncFindMatches();
+      if (findMatchKeys.length === 0) return;
+      findMatchIndex = findMatchIndex < 0 ? 0 : (findMatchIndex + direction + findMatchKeys.length) % findMatchKeys.length;
+      var bindingKey = findMatchKeys[findMatchIndex];
+      var binding = currentBindings.find(function(b) { return getBindingKey(b) === bindingKey; });
+      if (binding) expandedGroups.add(binding.propertyType);
+      renderBindings();
+      setTimeout(function() { scrollToBinding(bindingKey); }, 40);
+      updateFindMatchStatus();
     }
 
     function applyFindReplace() {
@@ -842,12 +2181,69 @@ window.selectNodes = function(nodeIdString) {
       if (remaps.length > 0) parent.postMessage({ pluginMessage: { type: 'apply-remap', remaps: remaps } }, '*');
     }
 
+    function setPreviewFilter(filter) {
+      previewFilter = filter || 'all';
+      updatePreviewFilterButtons();
+      renderBindings();
+    }
+
+    function updatePreviewFilterButtons() {
+      document.querySelectorAll('[data-preview-filter]').forEach(function(btn) {
+        btn.classList.toggle('active', btn.getAttribute('data-preview-filter') === previewFilter);
+      });
+    }
+
+    function bindingPassesDisplayFilters(binding) {
+      var key = getBindingKey(binding);
+      var query = getFindQuery();
+      if (document.getElementById('show-matches-only-checkbox').checked && query && !getFindMatchRange(binding.variableName)) {
+        return false;
+      }
+      if (previewFilter === 'all' || previewResults.size === 0) return true;
+      var preview = previewResults.get(key);
+      if (previewFilter === 'previewed') return !!preview && preview.status !== 'unchanged';
+      if (previewFilter === 'ready') return !!preview && preview.status === 'found';
+      if (previewFilter === 'missing') return !!preview && preview.status === 'not_found';
+      return true;
+    }
+
+    function renderPreviewName(preview) {
+      if (!preview || !preview.newVariableName) return '<span class="status-unchanged">(no change)</span>';
+      if (preview.status === 'found') {
+        return '<span class="status-found">' + escapeHtml(preview.newVariableName) + '</span>';
+      }
+      if (preview.status === 'not_found') {
+        return '<span class="status-not-found">' + renderReplacementHighlight(preview.newVariableName) + '</span>';
+      }
+      return '<span class="status-unchanged">(no change)</span>';
+    }
+
+    function renderReplacementHighlight(name) {
+      var replaceText = document.getElementById('replace-input').value.trim();
+      var findText = document.getElementById('find-input').value.trim();
+      var needle = replaceText || findText;
+      if (!needle) return escapeHtml(name);
+      var caseSensitive = document.getElementById('case-sensitive-checkbox').checked;
+      var source = String(name || '');
+      var haystack = caseSensitive ? source : source.toLowerCase();
+      var query = caseSensitive ? needle : needle.toLowerCase();
+      var index = haystack.indexOf(query);
+      if (index === -1) return escapeHtml(source);
+      return escapeHtml(source.slice(0, index)) +
+        '<span class="status-not-found-segment">' + escapeHtml(source.slice(index, index + needle.length)) + '</span>' +
+        escapeHtml(source.slice(index + needle.length));
+    }
+
     function renderBindings() {
       var container = document.getElementById('property-groups');
-      if (currentBindings.length === 0) { 
-        container.innerHTML = '<div class="empty-state" id="empty-state"><div class="empty-state-icon">🎯</div><div class="empty-state-title">Select a component</div><div class="empty-state-desc">Select one or more components to scan their bound variables</div></div>';
-        return; 
+      if (currentBindings.length === 0) {
+        findMatchKeys = [];
+        findMatchIndex = -1;
+        updateFindMatchStatus();
+        container.innerHTML = '<div class="empty-state" id="empty-state"><div class="empty-state-title">Select layers or components in Figma</div><div class="empty-state-desc">Remapper follows the current Figma selection automatically and shows direct variable bindings here.</div></div>';
+        return;
       }
+      syncFindMatches();
       var groups = {};
       propertyTypeOrder.forEach(function(type) { groups[type] = { label: propertyTypeLabels[type], items: [] }; });
       currentBindings.forEach(function(b) { (groups[b.propertyType] || groups['other']).items.push(b); });
@@ -855,28 +2251,29 @@ window.selectNodes = function(nodeIdString) {
       propertyTypeOrder.forEach(function(type) {
         var group = groups[type];
         if (group.items.length === 0) return;
+        var visibleItems = group.items.filter(bindingPassesDisplayFilters);
+        if (visibleItems.length === 0) return;
         var isExpanded = expandedGroups.has(type);
-        var toggleIcon = isExpanded ? '▼' : '▶';
+        var toggleIcon = isExpanded ? '&#9660;' : '&#9654;';
         var expandedClass = isExpanded ? ' expanded' : '';
-        html += '<div class="property-group"><div class="property-group-header" onclick="toggleGroup(\'' + type + '\')"><div class="property-group-header-left"><span class="property-group-toggle" id="toggle-' + type + '">' + toggleIcon + '</span><span class="property-group-title">' + group.label + '</span><span class="property-group-count">(' + group.items.length + ')</span></div><button class="select-all-btn" onclick="event.stopPropagation(); toggleSelectAll(\'' + type + '\')">Select All</button></div><div class="property-group-items' + expandedClass + '" id="items-' + type + '">';
-        group.items.forEach(function(binding) {
+        html += '<div class="property-group accordion' + (isExpanded ? '' : ' collapsed') + '"><div class="property-group-header accordion-header" role="button" tabindex="0" aria-label="Toggle ' + escapeHtml(group.label) + '" aria-expanded="' + (isExpanded ? 'true' : 'false') + '" onclick="toggleGroup(\'' + type + '\')" onkeydown="handleGroupHeaderKey(event, \'' + type + '\')"><div class="property-group-header-left"><span class="property-group-toggle accordion-chevron" id="toggle-' + type + '">' + toggleIcon + '</span><span class="property-group-title">' + group.label + '</span><span class="property-group-count badge">' + visibleItems.length + '</span></div><button class="select-all-btn" type="button" onclick="event.stopPropagation(); toggleSelectAll(\'' + type + '\')">Select All</button></div><div class="property-group-items accordion-body' + expandedClass + '" id="items-' + type + '">';
+        visibleItems.forEach(function(binding) {
           var key = getBindingKey(binding), isSelected = selectedBindingKeys.has(key), preview = previewResults.get(key);
           var previewHtml = '<span class="status-unchanged">(no change)</span>', statusIcon = '';
           if (preview) {
             if (preview.status === 'found') {
-              previewHtml = '<span class="status-found">' + escapeHtml(preview.newVariableName) + '</span>';
-              statusIcon = '<span class="status-icon status-icon-success has-tooltip" data-tooltip="Ready to apply">✓</span>';
+              previewHtml = renderPreviewName(preview);
+              statusIcon = '<span class="status-icon status-icon-success" data-tooltip="Ready to apply">&#10003;</span>';
             }
             else if (preview.status === 'not_found') {
-              previewHtml = '<span class="status-not-found">' + escapeHtml(preview.newVariableName) + '</span>';
-              statusIcon = '<span class="status-icon status-icon-error has-tooltip" data-tooltip="Variable not found in target collection">!</span>';
+              previewHtml = renderPreviewName(preview);
+              statusIcon = '<span class="row-status row-status-error">No matching variable in replacement scope</span>';
             }
           }
           var countBadge = '';
           var elementNav = '';
           if (binding.nodeCount > 1) {
-            countBadge = '<span class="binding-count has-tooltip" data-tooltip="' + binding.nodeCount + ' elements use this binding. Click to cycle through." onclick="event.stopPropagation(); showElementNavigator(\'' + key + '\')">×' + binding.nodeCount + '</span>';
-            // Check if navigator is active for this binding
+            countBadge = '<span class="binding-count' + (elementNavIndex.has(key) ? ' is-active' : '') + '" data-tooltip="Cycle through ' + binding.nodeCount + ' bound nodes. Selecting a node locks this scan." onclick="event.stopPropagation(); showElementNavigator(\'' + key + '\')">&#215;' + binding.nodeCount + '</span>';
             if (elementNavIndex.has(key)) {
               var navIdx = elementNavIndex.get(key);
               var total = binding.nodeIds.length;
@@ -888,19 +2285,23 @@ window.selectNodes = function(nodeIdString) {
                 typeBadge = '<span class="node-type-badge ' + badgeType + '">' + info.type.substring(0, 4) + '</span>';
               }
               elementNav = '<div class="element-navigator" data-key="' + key + '">' +
-                '<button class="element-nav-btn prev" ' + (navIdx === 0 ? 'disabled' : '') + ' onclick="event.stopPropagation(); navigateElement(\'' + key + '\', -1)">◀</button>' +
+                '<button class="element-nav-btn prev" ' + (navIdx === 0 ? 'disabled' : '') + ' onclick="event.stopPropagation(); navigateElement(\'' + key + '\', -1)">&#9664;</button>' +
                 '<span class="element-nav-info" onclick="event.stopPropagation(); selectCurrentElement(\'' + key + '\')">' + (navIdx + 1) + '/' + total + '</span>' +
                 typeBadge +
-                '<button class="element-nav-btn next" ' + (navIdx === total - 1 ? 'disabled' : '') + ' onclick="event.stopPropagation(); navigateElement(\'' + key + '\', 1)">▶</button>' +
+                '<button class="element-nav-btn next" ' + (navIdx === total - 1 ? 'disabled' : '') + ' onclick="event.stopPropagation(); navigateElement(\'' + key + '\', 1)">&#9654;</button>' +
                 '</div>';
             }
           } else if (binding.nodeCount === 1) {
-            countBadge = '<span class="binding-count has-tooltip" data-tooltip="1 element uses this binding. Click to select." onclick="event.stopPropagation(); selectNodes(\'' + binding.nodeIds[0] + '\')">×1</span>';
+            countBadge = '<span class="binding-count" data-tooltip="Select bound node in Figma. Selecting a node locks this scan." onclick="event.stopPropagation(); selectNodes(\'' + binding.nodeIds[0] + '\', true)">&#215;1</span>';
           }
-          html += '<div class="binding-row"><div class="binding-cell"><input type="checkbox" class="binding-checkbox" ' + (isSelected ? 'checked' : '') + ' onchange="toggleBinding(\'' + key + '\')"><span class="binding-name" title="' + escapeHtml(binding.variableName) + '">' + escapeHtml(binding.variableName) + '</span>' + countBadge + elementNav + '</div><div class="binding-cell"><span class="binding-preview">' + previewHtml + '</span>' + statusIcon + '</div></div>';
+          html += '<div class="binding-row variable-row' + (isSelected ? ' row-selected' : '') + (key === findMatchKeys[findMatchIndex] ? ' row-find-current' : '') + '"><div class="binding-cell"><input type="checkbox" class="binding-checkbox" ' + (isSelected ? 'checked' : '') + ' onclick="event.stopPropagation()" onchange="toggleBinding(\'' + key + '\')"><span class="binding-name variable-name" title="' + escapeHtml(binding.variableName) + '">' + renderHighlightedVariableName(binding.variableName, key) + '</span>' + countBadge + elementNav + '</div><div class="binding-cell"><span class="binding-preview">' + previewHtml + '</span>' + statusIcon + '</div></div>';
         });
         html += '</div></div>';
       });
+      if (!html) {
+        container.innerHTML = '<div class="empty-state" id="empty-state"><div class="empty-state-title">No bindings match the current filters</div><div class="empty-state-desc">Adjust Find, Show only Find matches, or the preview result filter.</div></div>';
+        return;
+      }
       container.innerHTML = html;
     }
 
@@ -910,28 +2311,40 @@ window.selectNodes = function(nodeIdString) {
       if (orphanedBindings.length === 0) { list.innerHTML = ''; empty.style.display = 'flex'; return; }
       empty.style.display = 'none';
       var html = '';
+      var groups = {};
+      propertyTypeOrder.forEach(function(type) { groups[type] = { label: propertyTypeLabels[type], items: [] }; });
       orphanedBindings.forEach(function(orphan, index) {
-        var nodeNames = orphan.nodeNames.slice(0, 2).join(', ') + (orphan.nodeNames.length > 2 ? ' +' + (orphan.nodeNames.length - 2) + ' more' : '');
-        var propLabel = propertyTypeLabels[orphan.propertyType] || orphan.propertyType;
-        // Truncate variable ID for display
-        var varIdShort = orphan.variableId.length > 20 ? '...' + orphan.variableId.slice(-16) : orphan.variableId;
-        
-        html += '<div class="orphan-row">';
-        html += '<div class="orphan-info">';
-        html += '<div class="orphan-property">' + propLabel + '</div>';
-        html += '<div class="orphan-var-id" title="Variable ID: ' + escapeHtml(orphan.variableId) + '">Missing: ' + escapeHtml(varIdShort) + '</div>';
-        html += '<div class="orphan-nodes">';
-        html += '<span class="orphan-node-link" onclick="selectNodes(\'' + orphan.nodeIds.join(',') + '\')" title="Click to select in Figma">' + escapeHtml(nodeNames) + '</span>';
-        html += ' <span class="orphan-node-count">(' + orphan.nodeCount + ' node' + (orphan.nodeCount !== 1 ? 's' : '') + ')</span>';
-        html += '</div>';
-        html += '</div>';
-        html += '<div class="orphan-action">';
-        html += '<div class="variable-picker" id="picker-' + index + '">';
-        html += '<button class="variable-picker-btn" onclick="togglePicker(' + index + ', \'' + orphan.propertyType + '\')">Replace with... ▾</button>';
-        html += '<div class="variable-picker-dropdown" id="dropdown-' + index + '">';
-        html += '<div class="variable-picker-search"><input type="text" placeholder="Search variables..." oninput="filterVariables(' + index + ', this.value)"></div>';
-        html += '<div class="variable-picker-list" id="list-' + index + '"></div>';
-        html += '</div></div></div></div>';
+        (groups[orphan.propertyType] || groups.other).items.push({ orphan: orphan, index: index });
+      });
+
+      propertyTypeOrder.forEach(function(type) {
+        var group = groups[type];
+        if (!group || group.items.length === 0) return;
+        var isExpanded = expandedMissingGroups.has(type);
+        var toggleIcon = isExpanded ? '&#9660;' : '&#9654;';
+        var expandedClass = isExpanded ? ' expanded' : '';
+        html += '<div class="property-group accordion' + (isExpanded ? '' : ' collapsed') + '"><div class="property-group-header accordion-header" role="button" tabindex="0" aria-label="Toggle missing ' + escapeHtml(group.label) + '" aria-expanded="' + (isExpanded ? 'true' : 'false') + '" onclick="toggleMissingGroup(\'' + type + '\')" onkeydown="handleMissingGroupHeaderKey(event, \'' + type + '\')"><div class="property-group-header-left"><span class="property-group-toggle accordion-chevron">' + toggleIcon + '</span><span class="property-group-title">' + group.label + '</span><span class="property-group-count badge">' + group.items.length + '</span></div></div><div class="property-group-items accordion-body' + expandedClass + '">';
+        group.items.forEach(function(item) {
+          var orphan = item.orphan;
+          var index = item.index;
+          var nodeNames = orphan.nodeNames.slice(0, 2).join(', ') + (orphan.nodeNames.length > 2 ? ' +' + (orphan.nodeNames.length - 2) + ' more' : '');
+          var varIdShort = orphan.variableId.length > 20 ? '...' + orphan.variableId.slice(-16) : orphan.variableId;
+          html += '<div class="binding-row variable-row orphan-binding-row">';
+          html += '<div class="binding-cell"><span class="binding-name variable-name" title="Variable ID: ' + escapeHtml(orphan.variableId) + '">Missing: ' + escapeHtml(varIdShort) + '</span>';
+          html += '<span class="binding-count" data-tooltip="Select bound node in Figma. Selecting a node locks this scan." onclick="event.stopPropagation(); selectNodes(\'' + orphan.nodeIds.join(',') + '\', true)">&#215;' + orphan.nodeCount + '</span>';
+          html += '<span class="nested-instance-source" title="' + escapeHtml(nodeNames) + '">' + escapeHtml(nodeNames) + '</span></div>';
+          html += '<div class="binding-cell">';
+          html += '<div class="variable-picker" id="picker-' + index + '">';
+          html += '<button class="variable-picker-btn" id="picker-btn-' + index + '" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="dropdown-' + index + '" onclick="togglePicker(' + index + ', \'' + orphan.propertyType + '\')">Replace with... &#9662;</button>';
+          html += '<div class="variable-picker-dropdown" id="dropdown-' + index + '" role="dialog" aria-label="Choose replacement variable">';
+          html += '<div class="variable-picker-search search-wrapper">';
+          html += '<input class="search-input" id="orphan-search-' + index + '" type="search" autocomplete="off" placeholder="Search variables..." aria-label="Search replacement variables" onkeydown="handlePickerSearchKey(event, ' + index + ')" oninput="filterVariables(' + index + ', this.value)">';
+          html += '<button class="search-clear-btn" id="orphan-search-clear-' + index + '" type="button" aria-label="Clear variable search" onclick="clearVariableFilter(' + index + ')" disabled>&times;</button>';
+          html += '<div class="variable-picker-search-meta search-results-info" id="orphan-search-info-' + index + '">Search local variables by token path.</div>';
+          html += '</div><div class="variable-picker-list" id="list-' + index + '" role="listbox" aria-label="Matching replacement variables"></div>';
+          html += '</div></div></div></div>';
+        });
+        html += '</div></div>';
       });
       list.innerHTML = html;
     }
@@ -944,31 +2357,82 @@ window.selectNodes = function(nodeIdString) {
         dropdown.classList.add('visible');
         activeOrphanPicker = index;
         populateVariableList(index, propertyType, '');
+        var button = document.getElementById('picker-btn-' + index);
+        if (button) button.setAttribute('aria-expanded', 'true');
+        var input = document.getElementById('orphan-search-' + index);
+        if (input) setTimeout(function() { input.focus(); }, 0);
       }
     };
 
-    function closeAllPickers() { document.querySelectorAll('.variable-picker-dropdown').forEach(function(d) { d.classList.remove('visible'); }); activeOrphanPicker = null; }
+    function closeAllPickers() {
+      document.querySelectorAll('.variable-picker-dropdown').forEach(function(d) { d.classList.remove('visible'); });
+      document.querySelectorAll('.variable-picker-btn[aria-expanded="true"]').forEach(function(btn) { btn.setAttribute('aria-expanded', 'false'); });
+      activeOrphanPicker = null;
+    }
+
+    function highlightSearchMatch(value, filter) {
+      var text = String(value || '');
+      var query = String(filter || '').trim();
+      if (!query) return escapeHtml(text);
+      var lower = text.toLowerCase();
+      var needle = query.toLowerCase();
+      var index = lower.indexOf(needle);
+      if (index === -1) return escapeHtml(text);
+      return escapeHtml(text.slice(0, index)) + '<span class="search-highlight">' + escapeHtml(text.slice(index, index + query.length)) + '</span>' + escapeHtml(text.slice(index + query.length));
+    }
 
     function populateVariableList(index, propertyType, filter) {
       var list = document.getElementById('list-' + index);
+      var clearButton = document.getElementById('orphan-search-clear-' + index);
+      var info = document.getElementById('orphan-search-info-' + index);
       var varType = ['fill', 'stroke', 'effect', 'text'].indexOf(propertyType) !== -1 ? 'COLOR' : 'FLOAT';
       var html = '';
-      var hasItems = false;
+      var count = 0;
+      var normalizedFilter = String(filter || '').trim();
       localCollections.forEach(function(collection) {
         var vars = allLocalVariables[collection.id] || [];
         vars.forEach(function(v) {
-          if (v.resolvedType === varType && (!filter || v.name.toLowerCase().indexOf(filter.toLowerCase()) !== -1)) {
-            hasItems = true;
-            html += '<div class="variable-picker-item" onclick="applyOrphanRemap(' + index + ', \'' + v.id.replace(/'/g, "\\'") + '\', \'' + v.name.replace(/'/g, "\\'") + '\')">' + escapeHtml(v.name) + '</div>';
+          if (v.resolvedType === varType && (!normalizedFilter || v.name.toLowerCase().indexOf(normalizedFilter.toLowerCase()) !== -1)) {
+            count++;
+            html += '<button type="button" class="variable-picker-item" role="option" onclick="applyOrphanRemap(' + index + ', \'' + v.id.replace(/'/g, "\\'") + '\', \'' + v.name.replace(/'/g, "\\'") + '\')">';
+            html += '<span class="variable-picker-item-name" title="' + escapeHtml(v.name) + '">' + highlightSearchMatch(v.name, normalizedFilter) + '</span>';
+            html += '<span class="variable-picker-item-meta">' + escapeHtml(collection.name) + '</span>';
+            html += '</button>';
           }
         });
       });
-      list.innerHTML = hasItems ? html : '<div class="variable-picker-empty">No matching variables</div>';
+      if (clearButton) clearButton.disabled = !normalizedFilter;
+      if (info) {
+        if (normalizedFilter) {
+          info.textContent = count + ' matching ' + varType.toLowerCase() + ' variable' + (count === 1 ? '' : 's') + '.';
+        } else {
+          info.textContent = 'Showing ' + count + ' local ' + varType.toLowerCase() + ' variable' + (count === 1 ? '' : 's') + '.';
+        }
+      }
+      list.innerHTML = count > 0 ? html : '<div class="variable-picker-empty">No matching variables</div>';
     }
 
     window.filterVariables = function(index, filter) {
       var orphan = orphanedBindings[index];
       populateVariableList(index, orphan.propertyType, filter);
+    };
+
+    window.clearVariableFilter = function(index) {
+      var input = document.getElementById('orphan-search-' + index);
+      var orphan = orphanedBindings[index];
+      if (!input || !orphan) return;
+      input.value = '';
+      populateVariableList(index, orphan.propertyType, '');
+      input.focus();
+    };
+
+    window.handlePickerSearchKey = function(event, index) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeAllPickers();
+        var button = document.getElementById('picker-btn-' + index);
+        if (button) button.focus();
+      }
     };
 
     window.applyOrphanRemap = function(index, variableId, variableName) {
@@ -978,11 +2442,72 @@ window.selectNodes = function(nodeIdString) {
     };
 
     function renderNestedInstances() {
-      var section = document.getElementById('nested-instances-section');
-      if (nestedInstances.length === 0) { section.classList.add('hidden'); return; }
-      section.classList.remove('hidden');
-      document.getElementById('nested-instances-list').innerHTML = nestedInstances.map(function(ni) { return '<div>• ' + escapeHtml(ni.nodeName) + ' → ' + escapeHtml(ni.mainComponentName) + ' (' + ni.boundVariableCount + ' vars)</div>'; }).join('');
+      var list = document.getElementById('nested-instances-list');
+      if (nestedInstances.length === 0) {
+        list.innerHTML = '<div class="empty-state nested-empty"><div class="empty-state-title">No nested instance bindings</div><div class="empty-state-desc">Direct selection variables are shown in the first tab.</div></div>';
+        return;
+      }
+      list.classList.toggle('nested-edit-locked', !nestedOverrideEditsEnabled);
+      list.innerHTML = nestedInstances.map(function(ni) {
+        var editableCount = Number(ni.editableOverrideCount || 0);
+        var sourceCount = Number(ni.sourceOwnedCount || Math.max(0, (ni.boundVariableCount || 0) - editableCount));
+        var hasEditable = editableCount > 0;
+        var isExpanded = expandedNestedInstances.has(ni.nodeId);
+        var bindings = ni.bindings || [];
+        var orphaned = ni.orphanedBindings || [];
+        var badges = '<span class="nested-instance-badge">' + (ni.boundVariableCount || bindings.length + orphaned.length || 0) + ' variables</span>';
+        if (sourceCount > 0) badges += '<span class="nested-instance-badge locked">Source component</span>';
+        if (hasEditable) badges += '<span class="nested-instance-badge editable">' + (nestedOverrideEditsEnabled ? 'Editable override' : 'Override locked') + '</span>';
+        var sourceAction = ni.mainComponentId ? '<button class="btn btn-secondary btn-xs" type="button" onclick="event.stopPropagation(); selectNodes(\'' + escapeJs(ni.mainComponentId) + '\', true)">Go to main component</button>' : '';
+        var html = '<div class="property-group accordion' + (isExpanded ? '' : ' collapsed') + '"><div class="property-group-header accordion-header" role="button" tabindex="0" aria-label="Toggle ' + escapeHtml(ni.nodeName || 'nested instance') + '" aria-expanded="' + (isExpanded ? 'true' : 'false') + '" onclick="toggleNestedInstance(\'' + escapeJs(ni.nodeId) + '\')" onkeydown="handleNestedInstanceHeaderKey(event, \'' + escapeJs(ni.nodeId) + '\')"><div class="property-group-header-left nested-instance-header-title"><span class="property-group-toggle accordion-chevron">' + (isExpanded ? '&#9660;' : '&#9654;') + '</span><span class="property-group-title">' + escapeHtml(ni.nodeName || 'Nested instance') + '</span><span class="nested-instance-source">Source: ' + escapeHtml(ni.mainComponentName || 'Unknown component') + '</span><span class="property-group-count badge">' + (bindings.length + orphaned.length) + '</span></div><div class="nested-instance-actions"><button class="btn btn-secondary btn-xs" type="button" onclick="event.stopPropagation(); selectNodes(\'' + escapeJs(ni.nodeId) + '\', true)">Select instance</button>' + sourceAction + '</div></div>';
+        html += '<div class="property-group-items accordion-body' + (isExpanded ? ' expanded' : '') + '">';
+        if (bindings.length === 0 && orphaned.length === 0) {
+          html += '<div class="empty-state nested-empty"><div class="empty-state-title">No variable rows in this nested instance</div><div class="empty-state-desc">The scan found the instance, but no compatible binding rows were returned.</div></div>';
+        }
+        bindings.forEach(function(binding, index) {
+          var editable = hasEditable && index < editableCount;
+          html += '<div class="binding-row variable-row nested-binding-row' + (editable ? ' has-editable' : '') + '">';
+          html += '<div class="binding-cell"><span class="binding-property-pill">' + escapeHtml(propertyTypeLabels[binding.propertyType] || binding.propertyType) + '</span><span class="binding-name variable-name" title="' + escapeHtml(binding.variableName) + '">' + escapeHtml(binding.variableName) + '</span><span class="binding-count" data-tooltip="Select nested bound node in Figma. Selecting a node locks this scan." onclick="event.stopPropagation(); selectNodes(\'' + escapeJs(binding.nodeIds.join(',')) + '\', true)">&#215;' + binding.nodeCount + '</span></div>';
+          html += '<div class="binding-cell"><span class="nested-instance-badge ' + (editable && nestedOverrideEditsEnabled ? 'editable' : 'locked') + '">' + (editable && nestedOverrideEditsEnabled ? 'Editable override' : 'Source component') + '</span></div>';
+          html += '</div>';
+        });
+        orphaned.forEach(function(orphan) {
+          var varIdShort = orphan.variableId.length > 20 ? '...' + orphan.variableId.slice(-16) : orphan.variableId;
+          html += '<div class="binding-row variable-row nested-binding-row">';
+          html += '<div class="binding-cell"><span class="binding-property-pill">' + escapeHtml(propertyTypeLabels[orphan.propertyType] || orphan.propertyType) + '</span><span class="binding-name variable-name" title="Variable ID: ' + escapeHtml(orphan.variableId) + '">Missing: ' + escapeHtml(varIdShort) + '</span><span class="binding-count" data-tooltip="Select nested bound node in Figma. Selecting a node locks this scan." onclick="event.stopPropagation(); selectNodes(\'' + escapeJs(orphan.nodeIds.join(',')) + '\', true)">&#215;' + orphan.nodeCount + '</span></div>';
+          html += '<div class="binding-cell"><span class="nested-instance-badge locked">Missing source binding</span></div>';
+          html += '</div>';
+        });
+        html += '</div></div>';
+        return html;
+      }).join('');
     }
+
+    window.toggleMissingGroup = function(type) {
+      if (expandedMissingGroups.has(type)) expandedMissingGroups.delete(type);
+      else expandedMissingGroups.add(type);
+      renderOrphanedBindings();
+    };
+
+    window.handleMissingGroupHeaderKey = function(event, type) {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        toggleMissingGroup(type);
+      }
+    };
+
+    window.toggleNestedInstance = function(nodeId) {
+      if (expandedNestedInstances.has(nodeId)) expandedNestedInstances.delete(nodeId);
+      else expandedNestedInstances.add(nodeId);
+      renderNestedInstances();
+    };
+
+    window.handleNestedInstanceHeaderKey = function(event, nodeId) {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        toggleNestedInstance(nodeId);
+      }
+    };
 
     function renderHistory() {
       var content = document.getElementById('history-content');
@@ -996,87 +2521,82 @@ window.selectNodes = function(nodeIdString) {
 
     function updatePreviewStatus() {
       var row = document.getElementById('preview-status-row');
-      if (previewResults.size === 0) { row.classList.add('hidden'); statusBindingKeys = { found: [], notFound: [] }; return; }
+      var filterRow = document.getElementById('preview-filter-row');
+      if (previewResults.size === 0) {
+        row.classList.add('hidden');
+        if (filterRow) filterRow.classList.add('hidden');
+        statusBindingKeys = { found: [], notFound: [] };
+        previewFilter = 'all';
+        updatePreviewFilterButtons();
+        return;
+      }
       row.classList.remove('hidden');
+      if (filterRow) filterRow.classList.remove('hidden');
 
-      // Collect binding keys by status
       statusBindingKeys.found = [];
       statusBindingKeys.notFound = [];
+      var unchanged = 0;
       previewResults.forEach(function(p, k) {
         if (selectedBindingKeys.has(k)) {
           if (p.status === 'found') statusBindingKeys.found.push(k);
           else if (p.status === 'not_found') statusBindingKeys.notFound.push(k);
+          else if (p.status === 'unchanged') unchanged++;
         }
       });
 
       var found = statusBindingKeys.found.length;
       var notFound = statusBindingKeys.notFound.length;
 
-      // Reset nav index if out of bounds
-      if (statusNavIndex.found >= found) statusNavIndex.found = found > 0 ? 0 : -1;
-      if (statusNavIndex.notFound >= notFound) statusNavIndex.notFound = notFound > 0 ? 0 : -1;
-
-      // Build success stepper HTML
       var successEl = document.getElementById('preview-success-count');
-      if (found > 0) {
-        var foundIdx = statusNavIndex.found;
-        var foundPos = foundIdx >= 0 ? (foundIdx + 1) + '/' + found : '';
-        successEl.innerHTML = '<span class="status-stepper">' +
-          '<span class="status-stepper-label" onclick="navigateStatus(\'found\', 0)">✓ ' + found + ' ready</span>' +
-          '<span class="status-stepper-nav">' +
-            '<button class="status-nav-btn success" onclick="navigateStatus(\'found\', -1)" ' + (foundIdx <= 0 ? 'disabled' : '') + '>◀</button>' +
-            '<span class="status-nav-position">' + foundPos + '</span>' +
-            '<button class="status-nav-btn success" onclick="navigateStatus(\'found\', 1)" ' + (foundIdx >= found - 1 ? 'disabled' : '') + '>▶</button>' +
-          '</span>' +
-        '</span>';
-        successEl.style.display = 'inline-flex';
-      } else {
-        successEl.innerHTML = '';
-        successEl.style.display = 'none';
-      }
+      successEl.textContent = found > 0 ? '✓ ' + found + ' ready' : '';
+      successEl.style.display = found > 0 ? 'inline-flex' : 'none';
 
-      // Build error stepper HTML
       var errorEl = document.getElementById('preview-error-count');
-      if (notFound > 0) {
-        var notFoundIdx = statusNavIndex.notFound;
-        var notFoundPos = notFoundIdx >= 0 ? (notFoundIdx + 1) + '/' + notFound : '';
-        errorEl.innerHTML = '<span class="status-stepper">' +
-          '<span class="status-stepper-label" onclick="navigateStatus(\'notFound\', 0)">⚠ ' + notFound + ' not found</span>' +
-          '<span class="status-stepper-nav">' +
-            '<button class="status-nav-btn error" onclick="navigateStatus(\'notFound\', -1)" ' + (notFoundIdx <= 0 ? 'disabled' : '') + '>◀</button>' +
-            '<span class="status-nav-position">' + notFoundPos + '</span>' +
-            '<button class="status-nav-btn error" onclick="navigateStatus(\'notFound\', 1)" ' + (notFoundIdx >= notFound - 1 ? 'disabled' : '') + '>▶</button>' +
-          '</span>' +
-        '</span>';
-        errorEl.style.display = 'inline-flex';
-      } else {
-        errorEl.innerHTML = '';
-        errorEl.style.display = 'none';
-      }
+      errorEl.textContent = notFound > 0 ? '⚠ ' + notFound + ' missing' : '';
+      errorEl.style.display = notFound > 0 ? 'inline-flex' : 'none';
+
+      var unchangedEl = document.getElementById('preview-unchanged-count');
+      unchangedEl.textContent = unchanged > 0 ? unchanged + ' unchanged' : '';
+      unchangedEl.style.display = unchanged > 0 ? 'inline-flex' : 'none';
+      updatePreviewFilterButtons();
     }
 
     function updateFooter() {
       var total = 0; currentBindings.forEach(function(b) { if (selectedBindingKeys.has(getBindingKey(b))) total += b.nodeCount; });
       document.getElementById('footer-stats').textContent = selectedBindingKeys.size + ' variables (' + total + ' usages)';
       var found = 0; previewResults.forEach(function(p, k) { if (p.status === 'found' && selectedBindingKeys.has(k)) found++; });
-      document.getElementById('apply-changes-btn').disabled = found === 0;
-      document.getElementById('apply-changes-btn').textContent = 'Apply ' + found + ' Change' + (found !== 1 ? 's' : '');
+      var applyButton = document.getElementById('apply-changes-btn');
+      var applyWrapper = document.getElementById('apply-changes-wrapper');
+      var applyTooltip = document.getElementById('apply-changes-tooltip');
+      applyButton.disabled = found === 0;
+      applyButton.textContent = 'Apply ' + found + ' Change' + (found !== 1 ? 's' : '');
+      applyWrapper.classList.toggle('tooltip-trigger', found === 0);
+      applyTooltip.textContent = previewResults.size === 0 ? 'Preview matching changes first.' : 'No selected preview rows are ready to apply.';
     }
 
     function getBindingKey(b) { return b.propertyType + ':' + b.propertyKey + ':' + b.variableId; }
     function escapeHtml(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+    function escapeJs(s) { return String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"); }
+
     window.toggleGroup = function(type) {
-      if (expandedGroups.has(type)) {
-        expandedGroups.delete(type);
-      } else {
-        expandedGroups.add(type);
-      }
+      if (expandedGroups.has(type)) { expandedGroups.delete(type); } else { expandedGroups.add(type); }
       var items = document.getElementById('items-' + type);
       var toggle = document.getElementById('toggle-' + type);
+      var group = items ? items.closest('.property-group') : null;
+      var header = group ? group.querySelector('.property-group-header') : null;
       if (items && toggle) {
         items.classList.toggle('expanded');
-        toggle.textContent = items.classList.contains('expanded') ? '▼' : '▶';
+        var isExpanded = items.classList.contains('expanded');
+        toggle.innerHTML = isExpanded ? '&#9660;' : '&#9654;';
+        if (group) group.classList.toggle('collapsed', !isExpanded);
+        if (header) header.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
       }
+    };
+
+    window.handleGroupHeaderKey = function(event, type) {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      toggleGroup(type);
     };
 
     window.expandAllGroups = function() {
@@ -1084,8 +2604,12 @@ window.selectNodes = function(nodeIdString) {
         expandedGroups.add(type);
         var items = document.getElementById('items-' + type);
         var toggle = document.getElementById('toggle-' + type);
+        var group = items ? items.closest('.property-group') : null;
+        var header = group ? group.querySelector('.property-group-header') : null;
         if (items) items.classList.add('expanded');
-        if (toggle) toggle.textContent = '▼';
+        if (toggle) toggle.innerHTML = '&#9660;';
+        if (group) group.classList.remove('collapsed');
+        if (header) header.setAttribute('aria-expanded', 'true');
       });
     };
 
@@ -1094,58 +2618,34 @@ window.selectNodes = function(nodeIdString) {
       propertyTypeOrder.forEach(function(type) {
         var items = document.getElementById('items-' + type);
         var toggle = document.getElementById('toggle-' + type);
+        var group = items ? items.closest('.property-group') : null;
+        var header = group ? group.querySelector('.property-group-header') : null;
         if (items) items.classList.remove('expanded');
-        if (toggle) toggle.textContent = '▶';
+        if (toggle) toggle.innerHTML = '&#9654;';
+        if (group) group.classList.add('collapsed');
+        if (header) header.setAttribute('aria-expanded', 'false');
       });
     };
 
     window.navigateStatus = function(statusType, direction) {
       var keys = statusType === 'found' ? statusBindingKeys.found : statusBindingKeys.notFound;
       if (keys.length === 0) return;
-
       var currentIdx = statusType === 'found' ? statusNavIndex.found : statusNavIndex.notFound;
-
-      // Handle initial click on label (direction 0) - start at first item
-      if (direction === 0 && currentIdx < 0) {
-        currentIdx = 0;
-      } else if (direction !== 0) {
-        currentIdx = currentIdx + direction;
-      }
-
-      // Bounds check
+      if (direction === 0 && currentIdx < 0) { currentIdx = 0; } else if (direction !== 0) { currentIdx = currentIdx + direction; }
       if (currentIdx < 0) currentIdx = 0;
       if (currentIdx >= keys.length) currentIdx = keys.length - 1;
-
-      // Update index
-      if (statusType === 'found') {
-        statusNavIndex.found = currentIdx;
-      } else {
-        statusNavIndex.notFound = currentIdx;
-      }
-
-      // Get the binding key and find the binding
+      if (statusType === 'found') { statusNavIndex.found = currentIdx; } else { statusNavIndex.notFound = currentIdx; }
       var bindingKey = keys[currentIdx];
       var binding = currentBindings.find(function(b) { return getBindingKey(b) === bindingKey; });
-
       if (binding) {
-        // Expand the group containing this binding
         expandedGroups.add(binding.propertyType);
-
-        // Re-render to update accordion state
         renderBindings();
-
-        // Scroll to the binding row
-        setTimeout(function() {
-          scrollToBinding(bindingKey);
-        }, 50);
-
-        // Update the status display
+        setTimeout(function() { scrollToBinding(bindingKey); }, 50);
         updatePreviewStatus();
       }
     };
 
     function scrollToBinding(bindingKey) {
-      // Find the row by looking for the checkbox with this key
       var checkboxes = document.querySelectorAll('.binding-checkbox');
       for (var i = 0; i < checkboxes.length; i++) {
         var checkbox = checkboxes[i];
@@ -1154,37 +2654,34 @@ window.selectNodes = function(nodeIdString) {
           var row = checkbox.closest('.binding-row');
           if (row) {
             row.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            // Add a brief highlight effect
             row.style.transition = 'background 0.3s ease';
-            row.style.background = 'var(--accent-primary)';
-            row.style.opacity = '0.3';
-            (function(r) {
-              setTimeout(function() {
-                r.style.background = '';
-                r.style.opacity = '';
-              }, 500);
-            })(row);
+            row.style.background = 'var(--accent-bg)';
+            (function(r) { setTimeout(function() { r.style.background = ''; }, 500); })(row);
           }
           break;
         }
       }
     }
-    window.toggleSelectAll = function(type) { var group = currentBindings.filter(function(b) { return b.propertyType === type; }); var allSel = group.every(function(b) { return selectedBindingKeys.has(getBindingKey(b)); }); group.forEach(function(b) { var k = getBindingKey(b); if (allSel) selectedBindingKeys.delete(k); else selectedBindingKeys.add(k); }); renderBindings(); updateFooter(); updatePreviewStatus(); };
+
+    window.toggleSelectAll = function(type) {
+      var group = currentBindings.filter(function(b) { return b.propertyType === type && bindingPassesDisplayFilters(b); });
+      var allSel = group.length > 0 && group.every(function(b) { return selectedBindingKeys.has(getBindingKey(b)); });
+      group.forEach(function(b) { var k = getBindingKey(b); if (allSel) selectedBindingKeys.delete(k); else selectedBindingKeys.add(k); });
+      renderBindings();
+      updateFooter();
+      updatePreviewStatus();
+    };
     window.toggleBinding = function(key) { if (selectedBindingKeys.has(key)) selectedBindingKeys.delete(key); else selectedBindingKeys.add(key); updateFooter(); updatePreviewStatus(); };
 
-    // Element Navigator functions
     window.showElementNavigator = function(key) {
       var binding = currentBindings.find(function(b) { return getBindingKey(b) === key; });
       if (!binding || binding.nodeCount < 2) return;
-
-      // Toggle navigator visibility
       if (elementNavIndex.has(key)) {
         elementNavIndex.delete(key);
         bindingNodeInfo.delete(key);
         renderBindings();
       } else {
         elementNavIndex.set(key, 0);
-        // Request node info from backend
         parent.postMessage({ pluginMessage: { type: 'get-node-info', nodeIds: binding.nodeIds, bindingKey: key } }, '*');
       }
     };
@@ -1192,13 +2689,11 @@ window.selectNodes = function(nodeIdString) {
     window.navigateElement = function(key, direction) {
       var binding = currentBindings.find(function(b) { return getBindingKey(b) === key; });
       if (!binding) return;
-
       var currentIdx = elementNavIndex.get(key) || 0;
       var newIdx = currentIdx + direction;
-
       if (newIdx >= 0 && newIdx < binding.nodeIds.length) {
         elementNavIndex.set(key, newIdx);
-        selectNodes(binding.nodeIds[newIdx]);
+        selectNodes(binding.nodeIds[newIdx], true);
         renderBindings();
       }
     };
@@ -1206,9 +2701,8 @@ window.selectNodes = function(nodeIdString) {
     window.selectCurrentElement = function(key) {
       var binding = currentBindings.find(function(b) { return getBindingKey(b) === key; });
       if (!binding) return;
-
       var currentIdx = elementNavIndex.get(key) || 0;
-      selectNodes(binding.nodeIds[currentIdx]);
+      selectNodes(binding.nodeIds[currentIdx], true);
     };
 
     init();
